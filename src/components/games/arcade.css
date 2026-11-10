@@ -1,0 +1,145 @@
+/* One quiet play surface; setup, instructions and results live outside it. */
+.arcade-calm { max-width:940px; padding-top:24px; }
+.arcade-calm .game-layout { display:block; max-width:840px; margin-inline:auto; }
+.arcade-calm .arcade-breadcrumb { position:relative; margin-bottom:18px; min-height:32px; }
+.arcade-calm .game-help { margin-left:auto; color:var(--th-text-secondary); font-size:11px; flex-shrink:0; }
+.arcade-calm summary { cursor:pointer; width:fit-content; padding:8px 0; }
+.arcade-calm summary:focus-visible { outline:2px solid var(--th-accent); outline-offset:4px; border-radius:3px; }
+.arcade-calm .game-help p { position:absolute; top:100%; right:0; z-index:40; width:min(420px,100%); padding:16px; line-height:1.8; background:var(--th-surface); border:1px solid var(--th-divider); border-radius:8px; }
+.arcade-calm .game-library { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.arcade-calm .game-tile { display:grid; grid-template-columns:112px minmax(0,1fr); grid-column:auto; border-radius:10px; }
+.arcade-calm .game-tile:hover { transform:none; background:var(--th-surface-hover); }
+.arcade-calm .game-tile:focus-visible { outline:2px solid var(--th-accent); outline-offset:3px; }
+.arcade-calm .game-art { height:100%; min-height:0; border:0; border-right:1px solid var(--th-divider); }
+.arcade-calm .game-art .satellite,.arcade-calm .art-race>span,.arcade-calm .art-keys { display:none; }
+.arcade-calm .art-race .race-car { width:78px; }
+.arcade-calm .art-paper { font-size:10px; padding:12px 8px; width:100%; }
+.arcade-calm .art-vault { padding:12px; flex-direction:column; gap:10px; }
+.arcade-calm .art-vault>span { font-size:16px; }
+.arcade-calm .art-garden { gap:0; flex-wrap:wrap; justify-content:center; }
+.arcade-calm .art-garden svg { width:22px; }
+.arcade-calm .art-dispatch { padding:10px; }
+.arcade-calm .game-tile-copy { padding:18px; gap:10px; }
+.arcade-calm .game-tile h2 { margin:0; font-size:16px; }
+.arcade-calm .game-tile h2 svg { display:none; }
+.arcade-calm .game-tile-copy>p { display:none; }
+.arcade-calm .game-learning-tag { border:0; padding:0; margin:0; font-size:11px; line-height:1.6; }
+.arcade-calm .game-tile-copy footer { padding-top:5px; font-size:10px; }
+.arcade-calm .tile-play { background:none; padding:0; color:var(--th-accent); }
+.arcade-calm .game-art * { animation-play-state:paused; }
+.arcade-calm .game-tile:hover .game-art * { animation-play-state:running; }
+
+.arcade-calm .race-setup { max-width:680px; margin:auto; padding:26px; gap:18px; }
+.arcade-calm .race-setup h2 { font-size:22px; }
+.arcade-calm .race-mode-tabs button { min-height:52px; }
+.arcade-calm .race-filter-grid { gap:12px; }
+.arcade-calm .race-filter-grid .select-trigger { display:grid; grid-template-columns:1fr auto; gap:5px 12px; padding:12px; text-align:left; }
+.arcade-calm .race-filter-grid .select-label { grid-column:1; }
+.arcade-calm .race-filter-grid .select-value { grid-column:1; font-size:13px; }
+.arcade-calm .race-filter-grid .select-trigger>svg { grid-column:2; grid-row:1 / 3; align-self:center; }
+.arcade-calm .race-filter-grid .select-menu { min-width:0; }
+.arcade-calm .race-preview { padding:0; border:0; color:var(--th-text-secondary); font-size:11px; }
+.arcade-calm .race-preview p { margin:6px 0; padding:12px; border-radius:7px; background:var(--th-surface-hover); }
+.arcade-calm .race-setup>.primary-button { align-self:flex-start; min-width:150px; }
+.arcade-calm .race-note { font-size:11px; line-height:1.7; }
+.arcade-calm .race-dashboard { padding:16px 24px; }
+.arcade-calm .race-dashboard strong { font-size:23px; }
+.arcade-calm .race-session .race-lane { height:44px; }
+.arcade-calm .race-session .race-car { width:54px; height:25px; }
+.arcade-calm .race-session .car-path { bottom:2px; }
+.arcade-calm .race-track { background:color-mix(in srgb,var(--th-surface-hover) 60%,var(--th-background)); }
+.arcade-calm .race-track[data-running=true] .race-car { animation:none; }
+.arcade-calm .track-finish svg { display:none; }
+.arcade-calm .journey-actions { padding:10px 24px 16px; }
+.arcade-calm .journey-actions button { min-height:36px; font-size:11px; }
+.arcade-calm .journey-actions .text-button { padding:8px; }
+.arcade-calm .race-lobby { max-width:680px; margin:auto; }
+
+/* The passage itself is the typing target, with a real focusable input for AT. */
+.arcade-calm .typing-passage { padding:22px 24px 2px; }
+.arcade-calm .passage-heading { margin-bottom:14px; font-size:11px; }
+.arcade-calm .passage-heading>span { font-size:10px; }
+.arcade-calm .passage-surface { position:relative; border-radius:8px; cursor:text; outline:1px solid transparent; outline-offset:6px; }
+.arcade-calm .passage-surface:focus-within { outline-color:var(--th-divider); }
+.arcade-calm .passage-text { border:0; min-height:72px; padding:8px 2px; letter-spacing:0; scrollbar-width:thin; scrollbar-color:var(--th-divider) transparent; color:var(--th-text-secondary); }
+.arcade-calm .passage-text [data-typing-content] { overflow-wrap:anywhere; }
+.arcade-calm .passage-text .typed { color:var(--th-text-primary); }
+.arcade-calm .passage-text .next { outline:0; background:none; color:var(--th-accent); }
+.arcade-calm .passage-surface[data-error=true] .next { color:var(--th-incorrect); background:color-mix(in srgb,var(--th-incorrect) 12%,transparent); }
+.arcade-calm .typing-passage .passage-input { position:absolute; bottom:0; left:0; width:1px; height:1px; min-height:0; padding:0; border:0; opacity:0; }
+.arcade-calm .passage-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px; padding-top:10px; }
+.arcade-calm .passage-cue { font-size:11px; padding:0; min-height:0; line-height:1.6; }
+.arcade-calm .passage-hints { flex-shrink:0; font-size:10px; min-height:32px; padding:6px; color:var(--th-text-secondary); }
+.arcade-calm .passage-hints[aria-pressed=true] { color:var(--th-accent); }
+
+.arcade-calm .kingdom-game .kingdom-scene { height:126px; }
+.arcade-calm .journey-hud { padding:16px 24px; }
+.arcade-calm .journey-hud strong { font-size:18px; }
+.arcade-calm .journey-setup { padding:14px 18px; }
+.arcade-calm .world-map-heading { display:flex; justify-content:space-between; width:100%; font-size:11px; color:var(--th-text-secondary); }
+.arcade-calm .world-map-heading strong { font-weight:500; color:var(--th-text-primary); }
+.arcade-calm .world-picker { width:100%; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; }
+.arcade-calm .world-picker button { padding:10px 6px; flex-direction:column; text-align:center; line-height:1.6; border-color:transparent; }
+.arcade-calm .world-picker button[aria-pressed=true] { background:var(--th-surface-hover); border-color:var(--th-divider); }
+.arcade-calm .journey-intro { padding:22px; gap:12px; }
+.arcade-calm .journey-intro h2 { font-size:23px; }
+.arcade-calm .kingdom-first-mission { max-width:480px; padding:12px 16px; }
+.arcade-calm .kingdom-missions { border:0; padding:14px 24px 0; }
+.arcade-calm .kingdom-checkpoint { min-height:210px; gap:12px; padding:22px; }
+.arcade-calm .checkpoint-preview { font-family:'JetBrains Mono',monospace; max-width:520px; line-height:1.8; }
+.arcade-calm .primary-button:focus-visible,.arcade-calm .secondary-button:focus-visible,.arcade-calm .text-button:focus-visible { outline:2px solid var(--th-accent); outline-offset:3px; }
+
+@media(pointer:coarse) {
+  .arcade-calm .typing-passage .passage-input { position:static; opacity:1; width:100%; height:40px; margin-top:10px; padding:8px 12px; border:1px solid var(--th-divider); font-size:16px; }
+}
+@media(max-width:650px) {
+  .arcade-calm .game-library { grid-template-columns:1fr; }
+  .arcade-calm .arcade-filters { gap:2px; }
+  .arcade-calm .arcade-filters button { padding:9px; }
+  .arcade-calm .race-setup { padding:18px; }
+  .arcade-calm .race-filter-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .arcade-calm .race-filter-grid .select-trigger { padding:10px; }
+  .arcade-calm .race-filter-grid .select-value { font-size:11px; }
+  .arcade-calm .race-mode-tabs button { font-size:12px; }
+  .arcade-calm .race-dashboard,.arcade-calm .journey-hud { padding:14px 16px; }
+  .arcade-calm .typing-passage { padding:18px 16px 2px; }
+  .arcade-calm .passage-text { font-size:clamp(18px,5vw,28px)!important; }
+  .arcade-calm .passage-footer { flex-wrap:wrap; gap:2px 8px; }
+  .arcade-calm .passage-cue { flex:1; min-width:180px; }
+  .arcade-calm .world-picker { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .arcade-calm .world-picker button { flex-direction:row; font-size:10px; padding:6px; }
+  .arcade-calm .kingdom-missions { padding-inline:16px; }
+  .arcade-calm .journey-actions { padding-inline:16px; }
+  .arcade-calm .kingdom-game .kingdom-scene { height:100px; }
+}
+@media(max-height:740px) and (min-width:700px) {
+  .arcade-calm { padding-top:14px; }
+  .arcade-calm .arcade-breadcrumb { margin-bottom:10px; }
+  .arcade-calm .race-setup { padding:18px; gap:12px; }
+  .arcade-calm .race-setup header p { display:none; }
+  .arcade-calm .race-mode-tabs button { min-height:44px; padding:8px; }
+  .arcade-calm .race-filter-grid .select-trigger { padding:9px 12px; }
+  .arcade-calm .race-dashboard,.arcade-calm .journey-hud { padding:10px 20px; }
+  .arcade-calm .race-dashboard strong { font-size:20px; }
+  .arcade-calm .race-session .race-lane { height:34px; }
+  .arcade-calm .race-session .lane-label { top:0; }
+  .arcade-calm .race-session .car-path { height:22px; bottom:0; }
+  .arcade-calm .race-session .race-car { width:45px; height:22px; }
+  .arcade-calm .typing-passage { padding:14px 20px 0; }
+  .arcade-calm .passage-heading { margin-bottom:8px; }
+  .arcade-calm .passage-text { font-size:24px!important; }
+  .arcade-calm .kingdom-game .kingdom-scene { height:86px; }
+  .arcade-calm .journey-intro { padding:16px; gap:10px; }
+  .arcade-calm .kingdom-missions { padding-top:10px; }
+  .arcade-calm .journey-actions { padding-block:8px; }
+  .arcade-calm .kingdom-checkpoint { min-height:180px; padding:16px; }
+}
+@media(max-height:650px) and (min-width:700px) {
+  .arcade-calm .kingdom-game .kingdom-scene { height:64px; }
+  .arcade-calm .passage-footer { min-height:36px; padding-top:6px; }
+  .arcade-calm .kingdom-checkpoint { min-height:156px; gap:8px; padding:12px; }
+  .arcade-calm .kingdom-checkpoint h2 { font-size:20px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .arcade-calm .game-art *, .arcade-calm .kingdom-scene * { animation:none!important; transition:none!important; }
+}
