@@ -20,12 +20,12 @@ export const academyStages = [
 export const academy: LearningLesson[] = [];
 function add(stage:number,title:string,tip:string,text:string,extra:Partial<LearningLesson>={}) { academy.push({stage,title,tip,text,keys:'Guided skill',speed:0,...extra}); }
 const orientation: [string,string,string,string[]][] = [
- ['Meet your fingers','Each hand has a thumb, index, middle, ring, and little finger. The index is beside the thumb. Point to each finger on your left hand, then on your right.','Which finger is next to your thumb?',['Index','Ring','Little']],
- ['Explore the keyboard','Letters sit in three rows. The long Spacebar separates words. Backspace removes the character before the cursor. Enter starts a new line. Shift makes capitals while held. Find each key without typing.','Which key separates words?',['Spacebar','Shift','Enter']],
- ['Find home position','Left: little on A, ring on S, middle on D, index on F. Right: index on J, middle on K, ring on L, little on semicolon. Rest a thumb near Space. Find the bumps on F and J; lift your hands and find them again.','Where does your right index finger rest?',['J','F','K']],
- ['Reach, press, return','Start at home. Move only the finger needed, press lightly, and return toward home. Use your left index to reach from F to R. Try the movement slowly without chasing speed.','Which finger reaches from F to R?',['Left index','Right index','Left ring']],
- ['Build the no-look habit','Look at the text on screen. When you lose your place, use the F and J bumps to find home. Slow down instead of hunting quickly. The app cannot detect your gaze or which physical finger you used.','How can you find home without looking?',['Feel the F and J bumps','Press keys faster','Guess any row']],
- ['A comfortable start','Choose a comfortable position, relax your shoulders, and keep your wrists neutral. Press lightly and take regular breaks. Stop if typing hurts. This is practice, not a race.','What should you do if typing hurts?',['Stop and take a break','Push through it','Press harder']],
+ ['Meet your fingers','Each hand has five fingers. Your index finger is next to your thumb. Point to it on both hands.','Which finger is next to your thumb?',['Index','Ring','Little']],
+ ['Explore the keyboard','The long Spacebar makes a space. Backspace removes a letter. Enter starts a new line. Find these keys.','Which key makes a space?',['Spacebar','Shift','Enter']],
+ ['Find home position','Put left fingers on A S D F. Put right fingers on J K L ;. Feel the small bumps on F and J.','Where does your right index finger rest?',['J','F','K']],
+ ['Reach, press, return','Start at F. Reach to R with your left index finger. Press gently. Bring the finger back to F.','Which finger reaches from F to R?',['Left index','Right index','Left ring']],
+ ['Build the no-look habit','Look at the screen, not your hands. Feel the bumps on F and J to find home again. Go slowly.','How can you find home without looking?',['Feel the F and J bumps','Press keys faster','Guess any row']],
+ ['A comfortable start','Sit comfortably. Relax your shoulders. Press keys gently. Take a break if typing hurts.','What should you do if typing hurts?',['Stop and take a break','Push through it','Press harder']],
 ];
 orientation.forEach(([title,tip,question,answers])=>add(0,title,tip,'',{question,answers,keys:'No typing required'}));
 let learned='';

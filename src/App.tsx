@@ -23,8 +23,9 @@ const TypingPractice = lazy(() => import('./components/practice/TypingPractice')
 const ResultScreen = lazy(() => import('./components/results/ResultScreen').then(module => ({ default: module.ResultScreen })));
 const FailScreen = lazy(() => import('./components/results/FailScreen').then(module => ({ default: module.FailScreen })));
 const SettingsPage = lazy(() => import('./components/settings/SettingsPanel').then(module => ({ default: module.SettingsPage })));
-export type AppMode = "test" | "practice" | "games" | "learn" | "activity" | "profile" | "settings";
-const appModes: AppMode[] = ["test", "practice", "games", "learn", "activity", "profile", "settings"];
+const LegalPage = lazy(() => import('./components/legal/LegalPages').then(module => ({ default: module.LegalPage })));
+export type AppMode = "test" | "practice" | "games" | "learn" | "activity" | "profile" | "settings" | "privacy" | "terms" | "support";
+const appModes: AppMode[] = ["test", "practice", "games", "learn", "activity", "profile", "settings", "privacy", "terms", "support"];
 const gameRoutes = ["reflex", "race", "kingdom", "rhythm", "proofreader", "vault", "garden", "dispatch"] as const;
 type GameRoute = typeof gameRoutes[number];
 const gamePageLabels: Record<GameRoute, string> = { reflex: 'Orbit Arena', race: 'Typing Race', kingdom: 'Kingdom Trail', rhythm: 'Rhythm Trail', proofreader: 'Proofreader', vault: 'Code Vault', garden: 'Key Garden', dispatch: 'Dispatch Desk' };
@@ -348,7 +349,7 @@ export default function App() {
     navigate('test');
     setTestSession(value => value + 1);
   };
-  const loadingPage = appMode === 'games' && activeGame ? gamePageLabels[activeGame] : ({ test: 'Typing test', practice: 'Practice', learn: 'Learning', games: 'Games', activity: 'Activity', profile: 'Profile', settings: 'Settings' } satisfies Record<AppMode, string>)[appMode];
+  const loadingPage = appMode === 'games' && activeGame ? gamePageLabels[activeGame] : ({ test: 'Typing test', practice: 'Practice', learn: 'Learning', games: 'Games', activity: 'Activity', profile: 'Profile', settings: 'Settings', privacy: 'Privacy', terms: 'Terms', support: 'Support & feedback' } satisfies Record<AppMode, string>)[appMode];
 
   return (
     <ThemeProvider>
@@ -370,6 +371,7 @@ export default function App() {
             {appMode === "activity" && <ActivityPage onProfile={() => navigate('profile')} />}
             {appMode === 'profile' && <ProfilePage onActivity={() => navigate('activity')} onLearn={() => navigate('learn')}/>}
             {appMode === 'settings' && <SettingsPage onBack={() => navigate(previousModeRef.current)} />}
+            {(appMode === 'privacy' || appMode === 'terms' || appMode === 'support') && <LegalPage page={appMode} onNavigate={navigate} />}
             </Suspense>
           </main>
 
