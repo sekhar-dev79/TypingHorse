@@ -9,7 +9,7 @@ import { verifyRaceRooms } from './race-room-checks.mjs';
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'typinghorse-check-'));
 try {
   await fs.writeFile(path.join(temporary, 'package.json'), '{"type":"module"}');
-  for (const file of ['core/TypingEngine', 'utils/calculations', 'utils/consistency', 'themes/themes', 'utils/wordGenerator', 'data/words', 'utils/caretGeometry', 'components/games/skillRounds', 'components/games/trainingRounds', 'components/games/journeyRules', 'components/games/raceRules', 'components/games/raceRoom', 'lib/sessionData', 'lib/activity', 'lib/learningGoals', 'lib/skillInsights', 'data/curriculum', 'data/academy', 'data/masteryLessons', 'data/passages', 'data/course', 'utils/fingerGuide', 'lib/gaits', 'lib/coach', 'lib/review', 'lib/focus', 'lib/guestStore', 'lib/records', 'lib/plan']) {
+  for (const file of ['core/TypingEngine', 'utils/calculations', 'utils/consistency', 'themes/themes', 'utils/wordGenerator', 'data/words', 'utils/caretGeometry', 'components/games/skillRounds', 'components/games/trainingRounds', 'components/games/jumpRules', 'components/games/recallRules', 'components/games/dictationRules', 'components/games/checkoutRules', 'components/games/shortcutRules', 'components/games/journeyRules', 'components/games/raceRules', 'components/games/raceRoom', 'lib/sessionData', 'lib/activity', 'lib/learningGoals', 'lib/skillInsights', 'data/curriculum', 'data/academy', 'data/masteryLessons', 'data/passages', 'data/course', 'utils/fingerGuide', 'lib/gaits', 'lib/coach', 'lib/review', 'lib/focus', 'lib/guestStore', 'lib/records', 'lib/plan']) {
     const source = await fs.readFile(`src/${file}.ts`, 'utf8');
     const output = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText.replace(/from ["'](\.[^"']+)["']/g, 'from "$1.js"');
     await fs.mkdir(path.dirname(path.join(temporary, `${file}.js`)), { recursive: true });
@@ -358,6 +358,61 @@ try {
   assert.equal(resolveSavedTheme('quartzLight'), 'homeRow', 'retired light themes keep their brightness');
   assert.equal(resolveSavedTheme(null), null, 'no choice follows the device');
   assert.ok(themes[defaultTheme(true)].group === 'dark' && themes[defaultTheme(false)].group === 'light');
+  // The rules behind the newer games
+  const game = name => import(pathToFileURL(path.join(temporary, `components/games/${name}.js`)));
+  const { rhythmTrail } = await game('skillRounds'), jump = await game('jumpRules'), recall = await game('recallRules'), dictation = await game('dictationRules'), checkout = await game('checkoutRules'), school = await game('shortcutRules'), { createDeliveries } = await game('trainingRounds');
+  for (let round = 0; round < 60; round++) {
+    const trail = rhythmTrail();
+    assert.equal(trail.length, 24);
+    assert.ok(trail.every((key, index) => key !== trail[index + 1]), 'no key comes twice in a row');
+    const parcels = createDeliveries();
+    assert.equal(new Set(parcels.map(parcel => parcel.recipient)).size, 4, 'four different people');
+    assert.ok(parcels.every(parcel => /^[A-Z]{2}-\d{4}$/.test(parcel.reference) && / \/ Bay [1-9]$/.test(parcel.route)));
+  }
+  for (const level of jump.jumpLevels) {
+    const course = jump.jumpCourse(level.id);
+    assert.equal(course.length, jump.JUMPS);
+    assert.equal(new Set(course).size, jump.JUMPS, 'no word appears twice on a course');
+    assert.ok(course.every(word => /^[a-z]+$/.test(word)));
+    assert.ok(course.every(word => word.length * 12 / level.wpm < jump.approachSeconds(word, level.wpm)), 'typing at the pace of the level always clears the fence');
+  }
+  const clear = { word: 'gate', cleared: true, errors: 0, spare: 1 }, down = { word: 'wall', cleared: false, errors: 2, spare: 0 };
+  assert.equal(jump.jumpFaults([clear, down, down]), 8);
+  assert.ok(jump.jumpScore([clear], 24) > jump.jumpScore([{ ...clear, errors: 1 }], 24), 'a slip costs points');
+  assert.equal(jump.jumpScore([down], 24), 0, 'scores never go below zero');
+
+  const memory = recall.compareRecall('The lamp needs a new bulb.', 'the lamp a new bulb');
+  assert.deepEqual(memory.map(word => word.right), [true, true, false, true, true, true], 'one missing word does not spoil the rest');
+  assert.equal(recall.recalled(recall.compareRecall('We met by chance.', 'WE MET BY CHANCE')), 1, 'case and punctuation are not counted');
+  assert.equal(recall.recalled(recall.compareRecall('We met by chance.', '')), 0);
+  assert.deepEqual([recall.nextLength(6, 1), recall.nextLength(6, .85), recall.nextLength(6, .6), recall.nextLength(6, .2), recall.nextLength(3, 0), recall.nextLength(16, 1)], [8, 7, 6, 5, 3, 16]);
+  for (const words of [4, 7, 10, 13, 16]) {
+    const used = [];
+    for (let round = 0; round < recall.RECALL_ROUNDS; round++) used.push(recall.pickSentence(words, used));
+    assert.equal(new Set(used).size, recall.RECALL_ROUNDS, 'sentences do not repeat in a game');
+    assert.ok(Math.abs(used[0].split(' ').length - words) <= 1, `the first sentence is about ${words} words long`);
+  }
+  for (const level of dictation.dictationLevels) { const round = dictation.dictationRound(level.id); assert.equal(round.length, level.rounds); assert.equal(new Set(round).size, level.rounds); }
+
+  for (const { id } of checkout.checkoutLevels) for (let round = 0; round < 80; round++) {
+    const item = checkout.checkoutItem(id, 'Tea');
+    assert.notEqual(item.name, 'Tea');
+    assert.match(item.entry, { counts: /^[1-9]\d{0,2}$/, prices: /^[1-9]\d?\.\d\d$/, codes: /^[1-9]\d{7}$/ }[id]);
+  }
+  assert.equal(checkout.checkoutScore(20, 2), 150); assert.equal(checkout.checkoutScore(1, 3), 0);
+
+  const combo = (key, extra = {}) => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...extra }), shortcut = id => school.shortcuts.find(item => item.id === id);
+  assert.ok(school.matchesShortcut(combo('c', { ctrlKey: true }), shortcut('copy'), 'windows'));
+  assert.ok(!school.matchesShortcut(combo('c', { ctrlKey: true }), shortcut('copy'), 'mac'), 'a Mac uses Command');
+  assert.ok(school.matchesShortcut(combo('Z', { metaKey: true, shiftKey: true }), shortcut('redo'), 'mac'));
+  assert.ok(!school.matchesShortcut(combo('z', { ctrlKey: true }), shortcut('redo'), 'windows'));
+  assert.ok(school.matchesShortcut(combo('y', { ctrlKey: true }), shortcut('redo'), 'windows'));
+  assert.ok(school.matchesShortcut(combo('ArrowUp', { metaKey: true }), shortcut('start'), 'mac') && school.matchesShortcut(combo('Home', { ctrlKey: true }), shortcut('start'), 'windows'));
+  assert.ok(school.shortcuts.every(item => !['w', 't', 'n', 'q', 'r'].includes(item.key)), 'no shortcut that a browser keeps for itself');
+  assert.deepEqual(school.nextShortcut(['a', 'b', 'c', 'd'], false), ['b', 'c', 'a', 'd'], 'a missed shortcut returns two questions later');
+  assert.deepEqual(school.nextShortcut(['a'], false), ['a']); assert.deepEqual(school.nextShortcut(['a', 'b'], true), ['b']);
+  assert.equal(new Set(school.shortcutLesson()).size, school.SCHOOL_ROUNDS);
+  for (let round = 0; round < 40; round++) assert.ok(createSkillRound('proofreader', 'normal').every(prompt => prompt.hint.length > 10));
   console.log(`Passed: caret smoothing and row scrolling, game challenges, adventure progression, race scoring and multiplayer queues, session data, engine behavior, vocabulary, and all ${Object.keys(themes).length} theme mappings.`);
 } finally {
   await fs.rm(temporary, { recursive: true, force: true });

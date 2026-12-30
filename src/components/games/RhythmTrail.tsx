@@ -1,82 +1,56 @@
-import { useGameAttempt } from '../../hooks/useGameAttempt';
 import { useEffect, useRef, useState } from 'react';
-import { useSettings } from '../../core/settingsStore';
-import { Caret } from '../typing/Caret';
 import { SessionReport } from '../results/SessionReport';
-import { ThemedSelect } from '../settings/ThemedSelect';
-import { rhythmGrade } from './skillRounds';
+import { Segmented } from '../ui/Segmented';
+import { GameArt } from './GameArt';
+import { GameActions, GameCover, Hud, KeyCatcher, PauseCover, useGame } from './gameKit';
+import { rhythmGrade, rhythmTrail } from './skillRounds';
 
-type Hit = { expected:string; typed:string; offset:number|null; grade:string };
+type Hit = { expected: string; typed: string; offset: number | null; grade: string };
+const KEYS = 24, PHRASE = 6;
+const points = (hit: Hit) => hit.expected !== hit.typed ? 0 : hit.grade === 'perfect' ? 100 : hit.grade === 'steady' ? 60 : 20;
+
 export function RhythmTrail() {
-  const {settings} = useSettings();
-  const [tempo,setTempo] = useState(90);
-  const [phase,setPhase] = useState<'ready'|'playing'|'finished'>('ready');
-  const [sequence,setSequence] = useState<string[]>([]);
-  const [hits,setHits] = useState<Hit[]>([]);
-  const [paused,setPaused] = useState(false);
-  const [focused,setFocused] = useState(false);
-  const [feedback,setFeedback] = useState('The first key sets your rhythm.');
-  const [elapsed,setElapsed] = useState(0);
-  const [beat,setBeat] = useState(0);
-  const field = useRef<HTMLInputElement>(null);
-  const lastHit = useRef<number|null>(null);
-  const hitsRef = useRef<Hit[]>([]);
-  const activeTime = useRef(0);
-  const interval = 60000 / tempo;
-  const index = hits.length;
-  const groupStart = Math.floor(index/6)*6;
-  const correct = hits.filter(hit => hit.expected === hit.typed).length;
-  const graded = hits.filter(hit => hit.offset !== null);
-  const perfect = graded.filter(hit => hit.grade === 'perfect').length;
-  const steady = graded.filter(hit => hit.grade === 'steady').length;
-  const score = hits.reduce((sum,hit) => sum + (hit.expected === hit.typed ? hit.grade === 'perfect' ? 100 : hit.grade === 'steady' ? 60 : 20 : 0),0);
-  function start() {
-    const patterns = ['fjdkls','asdfjk','jfkdal','slakfj','dkjfsa'];
-    setSequence(Array.from({length:4},() => patterns[Math.floor(Math.random()*patterns.length)]!).join('').split(''));
-    hitsRef.current = []; setHits([]); setPaused(false); setPhase('playing'); lastHit.current = null;
-    setElapsed(0); activeTime.current = 0; setFeedback('The first key sets your rhythm.'); setBeat(value => value+1);
-  }
-  useGameAttempt(phase, paused, "Rhythm Trail", { tempo });
-  useEffect(() => {
-    if (phase !== 'playing' || paused) return;
-    field.current?.focus();
-    const started = performance.now();
-    const timer = setInterval(() => setElapsed((activeTime.current + performance.now()-started)/1000),200);
-    const hide = () => {if (document.hidden) setPaused(true);};
-    document.addEventListener('visibilitychange',hide);
-    return () => {activeTime.current += performance.now()-started; clearInterval(timer); document.removeEventListener('visibilitychange',hide); lastHit.current = null;};
-  },[phase,paused]);
-  function type(key:string) {
-    if (phase !== 'playing' || paused || hitsRef.current.length >= sequence.length) return;
-    const now = performance.now();
-    const offset = lastHit.current === null ? null : now-lastHit.current-interval;
-    if (lastHit.current === null) setBeat(value => value+1);
+  const [tempo, setTempo] = useState(90), game = useGame('Rhythm Trail', { tempo });
+  const [sequence, setSequence] = useState<string[]>([]), [hits, setHits] = useState<Hit[]>([]), [feedback, setFeedback] = useState(''), [beat, setBeat] = useState(0);
+  const lastHit = useRef<number | null>(null), hitsRef = useRef<Hit[]>([]);
+  const interval = 60000 / tempo, phrase = Math.min(3, Math.floor(hits.length / PHRASE)), timed = hits.filter(hit => hit.offset !== null), correct = hits.filter(hit => hit.expected === hit.typed).length;
+  const onBeat = timed.filter(hit => hit.grade !== 'offbeat').length, score = hits.reduce((sum, hit) => sum + points(hit), 0);
+
+  function start() { setSequence(rhythmTrail()); hitsRef.current = []; setHits([]); lastHit.current = null; setFeedback(''); setBeat(value => value + 1); game.start(); }
+  // A break ends the rhythm, so the first key afterwards sets a new one.
+  useEffect(() => { if (!game.active) lastHit.current = null; else setBeat(value => value + 1); }, [game.active]);
+  function type(key: string) {
+    if (!game.active || key.length !== 1 || hitsRef.current.length >= sequence.length) return;
+    const now = performance.now(), offset = lastHit.current === null ? null : now - lastHit.current - interval, expected = sequence[hitsRef.current.length]!;
+    if (offset === null) setBeat(value => value + 1);
     lastHit.current = now;
-    const expected = sequence[hitsRef.current.length]!;
-    const grade = offset === null ? 'anchor' : rhythmGrade(offset,interval);
-    const next = [...hitsRef.current,{expected,typed:key,offset,grade}]; hitsRef.current = next; setHits(next);
-    setFeedback(key !== expected ? `That was ${expected}. Relax and follow the next key.` : grade === 'anchor' ? 'Rhythm set. One key per beat.' : grade === 'perfect' ? 'On beat. Keep that rhythm.' : grade === 'steady' ? 'Steady. Keep it even.' : `${offset! < 0 ? 'A little early' : 'A little late'}. Follow the pulse.`);
-    if (next.length === sequence.length) setPhase('finished');
+    const grade = offset === null ? 'anchor' : rhythmGrade(offset, interval), next = [...hitsRef.current, { expected, typed: key.toLowerCase(), offset, grade }];
+    hitsRef.current = next; setHits(next);
+    setFeedback(key.toLowerCase() !== expected ? `That one was ${expected.toUpperCase()}. Keep the beat.` : grade === 'anchor' ? 'That sets the beat.' : grade === 'perfect' ? 'On the beat' : grade === 'steady' ? 'Close' : offset! < 0 ? 'A little early' : 'A little late');
+    if (next.length === sequence.length) game.finish();
   }
-  if (phase === 'finished') return <SessionReport gameData={{game:'Rhythm Trail', outcome: hits.length >= sequence.length ? 'completed' : 'stopped', tempo, sequence, hits, elapsed, score}} title="Your rhythm, measured." subtitle={`Rhythm Trail · ${tempo} beats per minute`}
-    metrics={[{label:'Score',value:score,note:'accurate, on-beat keys earn more'},{label:'Key accuracy',value:`${hits.length ? Math.round(correct/hits.length*100) : 0}%`,note:`${correct} correct out of ${hits.length}`},{label:'On beat',value:graded.length ? `${Math.round((perfect+steady)/graded.length*100)}%` : '—',note:'within 35% of the beat interval'}]}
-    details={[{label:'Keys played',value:`${hits.length}/24`},{label:'Active time',value:`${elapsed.toFixed(1)} seconds`},{label:'Target interval',value:`${Math.round(interval)} ms`},{label:'Perfect intervals',value:perfect,note:'within 15% of target'},{label:'Steady intervals',value:steady},{label:'Average timing error',value:graded.length ? `${Math.round(graded.reduce((sum,hit) => sum+Math.abs(hit.offset!),0)/graded.length)} ms` : '—'}]}
-    actions={<><button className="primary-button" onClick={start}>Play again</button><button className="secondary-button" onClick={() => setPhase('ready')}>Change tempo</button></>}>
-    <div className="report-coaching"><h2>{graded.length && (perfect+steady)/graded.length >= .8 ? 'A steady foundation' : 'Slow down to find your rhythm'}</h2><p>{graded.length && (perfect+steady)/graded.length >= .8 ? 'Try the next tempo while keeping your hands relaxed.' : 'Watch the pulse and aim for even gaps between keys. The first key after a pause sets a new rhythm and is excluded from timing scores.'}</p><div className="rhythm-review" aria-label="Timing for each key">{hits.map((hit,i) => <span key={i} title={`${hit.expected}: ${hit.expected !== hit.typed ? 'wrong key' : hit.grade}${hit.offset === null ? '' : ` (${Math.round(hit.offset)} ms)`}`} className={hit.expected !== hit.typed ? 'miss' : hit.grade}>{hit.expected}</span>)}</div></div>
-  </SessionReport>;
-  return <section className="challenge-panel">
-    <div className="game-options"><ThemedSelect label="Tempo" value={String(tempo)} disabled={phase === 'playing'} onChange={value => setTempo(Number(value))} options={[{value:'60',label:'60 BPM',description:'One key each second'},{value:'90',label:'90 BPM',description:'A steady intermediate rhythm'},{value:'120',label:'120 BPM',description:'Two keys each second'}]}/><span>24 keys · Accuracy + cadence</span></div>
-    {phase === 'ready' ? <div className="challenge-stage"><h2>Find your steady beat.</h2><p>Type the six displayed keys in order, one per pulse. Your first key sets the rhythm. Four phrases make a trail; timing and accuracy both earn points.</p><button className="primary-button" onClick={start}>Start trail</button></div> : <>
-    <div className="challenge-hud"><span><strong>{index}/24</strong>keys</span><span><strong>{score}</strong>points</span><span><strong>{tempo}</strong>BPM</span></div>
-    <div className="challenge-stage"><div key={beat} className={`rhythm-pulse ${paused ? 'paused' : ''}`} style={{animationDuration:`${interval}ms`}} aria-hidden="true"/><span className="eyebrow">{paused ? 'PAUSED' : `PHRASE ${Math.floor(index/6)+1} OF 4`}</span>
-      <div className="rhythm-phrase" data-typing-area style={{fontFamily:settings.fontFamily === 'mono' ? "'JetBrains Mono', monospace" : 'Inter, sans-serif'}}>
-        <span data-typing-content>{sequence.slice(groupStart,groupStart+6).map((key,i) => <span key={i} data-rhythm-char={i} className={groupStart+i < index ? hits[groupStart+i]?.typed === key ? 'correct' : 'incorrect' : ''}>{key}</span>)}</span>
-        <Caret key={groupStart} targetSelector={`[data-rhythm-char="${index%6}"]`} isActive={focused && !paused} caretStyle={settings.caretStyle} caretSmoothness={settings.caretSmoothness}/>
-      </div>
-      <input ref={field} className="rhythm-input" aria-label="Rhythm keys" placeholder={paused ? 'Paused' : 'Type the displayed keys here'} value="" disabled={paused} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onKeyDown={e => {if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing) {e.preventDefault(); type(e.key);}}} onChange={e => {for (const key of e.target.value) type(key);}}/>
-      <p role="status">{paused ? 'Resume to set a fresh rhythm.' : feedback}</p>
+
+  if (game.phase === 'finished') {
+    const share = timed.length ? onBeat / timed.length : 0, early = timed.filter(hit => hit.offset! < -interval * .15).length, late = timed.filter(hit => hit.offset! > interval * .15).length;
+    return <SessionReport title={share >= .8 ? 'Steady as a metronome' : 'You found the beat, now hold it'} subtitle={`Rhythm Trail · ${tempo} beats a minute`}
+      gameData={{ game: 'Rhythm Trail', outcome: hits.length >= sequence.length ? 'completed' : 'stopped', passed: share >= .8, tempo, sequence, hits, elapsed: game.seconds(), activeSeconds: game.seconds(), score }}
+      metrics={[{ label: 'On the beat', value: timed.length ? `${Math.round(share * 100)}%` : '–' }, { label: 'Right keys', value: `${correct} of ${hits.length}` }, { label: 'Score', value: score }]}
+      details={[{ label: 'Gap to aim for', value: `${Math.round(interval)} ms` }, { label: 'Average miss', value: timed.length ? `${Math.round(timed.reduce((sum, hit) => sum + Math.abs(hit.offset!), 0) / timed.length)} ms` : '–' }, { label: 'Early', value: early }, { label: 'Late', value: late }, { label: 'Time', value: `${game.seconds().toFixed(0)} s` }]}
+      actions={<><button className="primary-button" onClick={start}>Play again</button><button className="text-button" onClick={game.setup}>Change the tempo</button></>}>
+      {timed.length > 0 && <section className="sheet"><h2>Early or late</h2><p className="quiet">Each key against the beat. {early > late ? 'You tend to rush. Wait for the pulse.' : late > early ? 'You tend to lag. Read one key ahead.' : 'You are evenly spread.'}</p><div className="beat-review" role="img" aria-label={`${onBeat} of ${timed.length} keys on the beat, ${early} early and ${late} late`}>{hits.map((hit, index) => <span key={index} data-miss={hit.expected !== hit.typed}><i style={{ '--off': Math.max(-1, Math.min(1, (hit.offset ?? 0) / (interval * .6))) } as React.CSSProperties} data-grade={hit.grade}/><b>{hit.expected}</b></span>)}</div><p className="beat-axis"><span>↑ late</span><span>↓ early</span></p></section>}
+    </SessionReport>;
+  }
+  return <section className="game">
+    {game.phase === 'ready' ? <div className="game-setup"><Segmented label="Tempo" value={tempo} options={[{ value: 60, label: 'Slow, 60' }, { value: 90, label: 'Steady, 90' }, { value: 120, label: 'Quick, 120' }, { value: 160, label: 'Fast, 160' }]} onChange={setTempo}/><p>Beats a minute. One key on each beat.</p></div>
+      : <Hud items={[{ label: 'Keys', value: `${hits.length} of ${KEYS}` }, { label: 'On the beat', value: timed.length ? `${Math.round(onBeat / timed.length * 100)}%` : '–' }, { label: 'Score', value: score }]}/>}
+    <div className="game-stage rhythm-stage">
+      {game.phase === 'ready' ? <GameCover art={<GameArt id="rhythm"/>} title="Even keys are fast keys" action="Start the beat" onAction={start}>Follow the pulse and press one key on each beat. Your first key starts it.</GameCover>
+        : game.paused ? <PauseCover onResume={game.resume}/>
+        : <><div key={beat} className="pulse" style={{ '--beat': `${interval}ms` } as React.CSSProperties} aria-hidden="true"><i/><i/></div>
+          <div className="rhythm-keys">{sequence.slice(phrase * PHRASE, phrase * PHRASE + PHRASE).map((key, index) => { const at = phrase * PHRASE + index, hit = hits[at]; return <kbd key={at} className="key" data-state={hit ? hit.typed !== key ? 'miss' : hit.grade === 'offbeat' ? 'off' : 'hit' : at === hits.length ? 'next' : 'later'}>{key}</kbd>; })}</div>
+          <p className="stage-cue" role="status">{feedback || 'Press the first key when you are ready.'}</p>
+          <KeyCatcher enabled={game.active} onKey={type} label={`Next key: ${sequence[hits.length] ?? ''}`}/></>}
     </div>
-    <div className="button-row"><button className="secondary-button" onClick={() => {setPaused(value => !value); setBeat(value => value+1);}}>{paused ? 'Resume' : 'Pause'}</button><button className="text-button" onClick={() => setPhase('finished')}>End trail</button></div>
-    </>}
+    {game.phase === 'playing' && <GameActions paused={game.paused} onPause={game.togglePause} onEnd={game.finish}/>}
   </section>;
 }

@@ -1,27 +1,32 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { TypingHorseLogo } from '../layout/Layout';
-import { ChevronDown } from 'lucide-react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useAccount } from '../../hooks/useAccount';
+import { Horse } from '../brand/Horse';
 
 export interface ReportMetric { label: string; value: string | number; note?: string }
-export function SessionReport({ title, subtitle, metrics, details, children, actions, reportRef, gameData }: {
-  title: string; subtitle: string; metrics: ReportMetric[]; details: ReportMetric[];
-  children?: ReactNode; actions?: ReactNode; reportRef?: RefObject<HTMLDivElement>; gameData?: Record<string, unknown>;
-}) {
-  const { user, saveSession, syncAttempt } = useAccount();
-  const gameSession = useRef(gameData ? { id: crypto.randomUUID(), kind: 'game' as const, mode: subtitle, occurred_at: new Date().toISOString(), data: { ...gameData, metrics, details } } : null);
+/** The end of a game: how it went, what to do next, and the record of it. */
+export function SessionReport({ title, subtitle, metrics, details, children, actions, gameData }: { title: string; subtitle: string; metrics: ReportMetric[]; details: ReportMetric[]; children?: ReactNode; actions?: ReactNode; gameData?: Record<string, unknown> }) {
+  const { user, loading, progress, saveSession, syncAttempt } = useAccount();
+  const session = useRef(gameData ? { id: crypto.randomUUID(), kind: 'game' as const, mode: subtitle, occurred_at: new Date().toISOString(), data: { ...gameData, metrics, details } } : null);
   const saved = useRef(false);
-  useEffect(() => {
-    if (user && gameSession.current && !saved.current) saved.current = saveSession(gameSession.current);
-  }, [user, saveSession, syncAttempt]);
-  return <section data-session-result className="session-result">
-    <div ref={reportRef} className="session-report">
-      <header className="report-heading"><p className="eyebrow">SESSION SUMMARY</p><h1>{title}</h1><p>{subtitle}</p></header>
-      <dl className="report-metrics" style={{gridTemplateColumns:`repeat(${metrics.length}, minmax(0,1fr))`}}>{metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd>{metric.note && <small>{metric.note}</small>}</div>)}</dl>
-      {children}
-      <details className="report-detail-panel"><summary>Session details <span>{details.length} measurements <ChevronDown size={15}/></span></summary><dl className="report-details">{details.map(detail => <div key={detail.label}><dt>{detail.label}</dt><dd>{detail.value}</dd>{detail.note && <small>{detail.note}</small>}</div>)}</dl></details>
-      <div className="report-brand"><TypingHorseLogo className="w-5 h-5" /><span>typinghorse</span></div>
+  useEffect(() => { if (!loading && session.current && !saved.current) saved.current = saveSession(session.current); }, [user, loading, saveSession, syncAttempt]);
+  // Enter plays again, but not in the first moment, when the last word may still be under your fingers.
+  const actionRow = useRef<HTMLDivElement>(null);
+  useEffect(() => { const later = setTimeout(() => { if (document.activeElement === document.body) actionRow.current?.querySelector<HTMLElement>('.primary-button')?.focus({ preventScroll: true }); }, 700); return () => clearTimeout(later); }, []);
+  const score = gameData?.score;
+  const best = useMemo(() => progress.sessions.reduce((top, row) => row.kind === 'game' && row.mode === subtitle && row.id !== session.current?.id && typeof row.data.score === 'number' ? Math.max(top, row.data.score) : top, 0), [progress.sessions, subtitle]);
+  const record = typeof score === 'number' && best > 0 && score > best;
+  const good = gameData?.outcome === 'completed' && gameData.passed !== false;
+  return <section data-session-result className="result game-result">
+    <div className="result-card">
+      <div className="result-main"><h2 className="result-title" role="status">{title}</h2><p className="quiet">{subtitle}</p>
+        <dl className="result-figures game-figures">{metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd>{metric.note && <small>{metric.note}</small>}</div>)}</dl>
+        {record && <p><span className="rosette"><i aria-hidden="true"/>New best, up from {best.toLocaleString()}</span></p>}
+        {!record && best > 0 && typeof score === 'number' && <p className="quiet">Your best here is {best.toLocaleString()}.</p>}
+      </div>
+      <Horse gait={good ? 'gallop' : 'walk'} moving={good} className="result-horse"/>
+      {actions && <div className="result-actions report-actions" ref={actionRow}>{actions}</div>}
     </div>
-    {actions && <div className="report-actions">{actions}</div>}
+    {children}
+    <details className="sheet"><summary>All the numbers</summary><dl className="measure-list">{details.map(detail => <div key={detail.label}><dt>{detail.label}</dt><dd>{detail.value}{detail.note && <small> {detail.note}</small>}</dd></div>)}</dl></details>
   </section>;
 }

@@ -61,5 +61,5 @@
   .app-main { padding-top: 18px; }
   [data-typing='true'] .main-nav { visibility: hidden; }
 }
-@media (max-width: 370px) { .brand-name { font-size: 1rem; } .rail-control { width: 40px; } }
+@media (max-width: 370px) { .app-header { padding-inline: 8px 4px; } .brand { gap: 7px; } .brand svg { width: 32px; height: 32px; } .brand-name { font-size: .97rem; } .rail-control { width: 37px; } }
 @media print { .app-header, .app-footer { display: none; } .app-shell { display: block; } }
