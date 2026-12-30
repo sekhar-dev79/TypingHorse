@@ -4,7 +4,8 @@ import {
   calculateWPM,
 } from "../utils/calculations";
 import { calculateConsistency } from "../utils/consistency";
-import type { ConfidenceMode, Difficulty, StopOnError } from "./settingsStore";
+import type { ConfidenceMode, DeleteOnError, Difficulty, StopOnError } from "./settings";
+import { BACK, BACK_WORD, type ReplayLog } from "./replayLog";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -21,7 +22,8 @@ export interface WordState {
 
 export interface EngineState {
   readonly revision: number;
-  readonly keyStats: { key: string; attempts: number; errors: number }[];
+  /** `ms` is the usual time it took to reach the key. It is known once the run is over. */
+  readonly keyStats: { key: string; attempts: number; errors: number; ms?: number }[];
   readonly timeline: TypingSample[];
   readonly keyErrors: { key: string; count: number }[];
   readonly words: WordState[];
@@ -52,7 +54,18 @@ export interface EngineState {
   readonly confusions: Confusion[];
   /** The typical gap between two correct keys, in milliseconds. */
   readonly typicalGapMs: number;
+  /** Speed of the last finished word. */
+  readonly burst: number;
+  /** Words with at least one wrong key, corrected or not, measured when a run ends. */
+  readonly missedWords: MissedWord[];
+  /** Words typed cleanly but well under the pace of the rest. */
+  readonly slowWords: SlowWord[];
+  /** Every key with its timing, ready to be played back once the run has ended. */
+  readonly replay: ReplayLog | null;
 }
+
+export interface MissedWord { word: string; count: number }
+export interface SlowWord { word: string; wpm: number }
 
 export interface SlowPair { pair: string; ms: number; count: number }
 export interface Confusion { expected: string; typed: string; count: number }
@@ -86,6 +99,11 @@ export interface EngineConfig {
   blindMode: boolean;
   minSpeed: number;
   minAccuracy: number;
+  minBurst: number;
+  /** What a wrong key takes away with it. */
+  deleteOnError: DeleteOnError;
+  /** A Space in the wrong place counts as a wrong letter. */
+  strictSpace: boolean;
 }
 
 type Listener = (state: EngineState) => void;
@@ -99,6 +117,7 @@ export function analyseKeystrokes(log: readonly KeystrokeRecord[]) {
   const gaps: number[] = [];
   const pairs = new Map<string, { total: number; count: number }>();
   const mixups = new Map<string, Confusion>();
+  const reach = new Map<string, { total: number; count: number }>();
   log.forEach((stroke, index) => {
     if (!stroke.correct && stroke.expected && stroke.key !== stroke.expected) {
       const id = stroke.expected + stroke.key, prior = mixups.get(id);
@@ -109,6 +128,7 @@ export function analyseKeystrokes(log: readonly KeystrokeRecord[]) {
     const gap = stroke.timestamp - previous.timestamp;
     if (gap <= 0 || gap > LONGEST_GAP_MS) return;
     gaps.push(gap);
+    const key = stroke.expected ?? stroke.key, own = reach.get(key) ?? { total: 0, count: 0 }; reach.set(key, { total: own.total + gap, count: own.count + 1 });
     if (previous.key === ' ' || stroke.key === ' ' || previous.key === stroke.key) return;
     const pair = (previous.key + stroke.key).toLowerCase(), prior = pairs.get(pair) ?? { total: 0, count: 0 };
     pairs.set(pair, { total: prior.total + gap, count: prior.count + 1 });
@@ -120,7 +140,32 @@ export function analyseKeystrokes(log: readonly KeystrokeRecord[]) {
     .filter(row => row.count >= 2 && row.ms > typicalGapMs * 1.2)
     .sort((a, b) => b.ms - a.ms)
     .slice(0, 12);
-  return { slowPairs, typicalGapMs, confusions: [...mixups.values()].sort((a, b) => b.count - a.count).slice(0, 20) };
+  return { slowPairs, typicalGapMs, reach: new Map([...reach].map(([key, { total, count }]) => [key, Math.round(total / count)] as const)), confusions: [...mixups.values()].sort((a, b) => b.count - a.count).slice(0, 20) };
+}
+
+/** Finds the words that went wrong and the ones that dragged. */
+export function analyseWords(log: readonly KeystrokeRecord[], words: readonly string[]) {
+  const spans = new Map<number, { from: number; to: number; wrong: boolean; fixed: boolean }>();
+  let before = log[0]?.timestamp ?? 0;
+  for (const stroke of log) {
+    const span = spans.get(stroke.wordIndex) ?? { from: before, to: before, wrong: false, fixed: false };
+    span.to = before = stroke.timestamp; span.wrong ||= !stroke.correct; span.fixed ||= !stroke.flowing;
+    spans.set(stroke.wordIndex, span);
+  }
+  const missed = new Map<string, number>(), clean: SlowWord[] = [];
+  for (const [index, span] of spans) {
+    const word = words[index];
+    if (!word) continue;
+    if (span.wrong) missed.set(word, (missed.get(word) ?? 0) + 1);
+    // The first word has no run-up, so its speed says little.
+    else if (!span.fixed && index > 0 && word.length > 2 && span.to > span.from) clean.push({ word, wpm: calculateWPM(word.length + 1, span.to - span.from) });
+  }
+  const speeds = clean.map(row => row.wpm).sort((a, b) => a - b), limit = (speeds[Math.floor(speeds.length / 2)] ?? 0) * .65;
+  const slowest = clean.filter(row => row.wpm < limit).sort((a, b) => a.wpm - b.wpm);
+  return {
+    missedWords: [...missed].map(([word, count]) => ({ word, count })).sort((a, b) => b.count - a.count).slice(0, 40),
+    slowWords: slowest.filter((row, index) => slowest.findIndex(other => other.word === row.word) === index).slice(0, 8),
+  };
 }
 
 const defaultConfig: EngineConfig = {
@@ -132,6 +177,9 @@ const defaultConfig: EngineConfig = {
   blindMode: false,
   minSpeed: 0,
   minAccuracy: 0,
+  minBurst: 0,
+  deleteOnError: "off",
+  strictSpace: false,
 };
 
 /** Ctrl on Windows and Linux, Option or Command on a Mac, clear the whole word. */
@@ -173,7 +221,11 @@ export class TypingEngine {
   private lastSampleTime = 0;
   private cachedConsistency = 100;
   private correctedLast = false;
-  private analysis: ReturnType<typeof analyseKeystrokes> | null = null;
+  private analysis: ReturnType<typeof analyseKeystrokes> & ReturnType<typeof analyseWords> | null = null;
+  private pressed: { key: string; at: number }[] = [];
+  private replay: ReplayLog | null = null;
+  private wordStart = 0;
+  private burst = 0;
   private keyStats = new Map<string, { attempts: number; errors: number }>();
   private textSource: (() => string) | null = null;
 
@@ -184,7 +236,8 @@ export class TypingEngine {
   private wordCount: number;
   private config: EngineConfig;
 
-  constructor(duration = 30, wordCount = 50, config?: Partial<EngineConfig>) {
+  /** A replay runs on its own clock; everything else uses real time. */
+  constructor(duration = 30, wordCount = 50, config?: Partial<EngineConfig>, private readonly now: () => number = () => performance.now()) {
     this.duration = duration;
     this.wordCount = wordCount;
     this.config = { ...defaultConfig, ...config };
@@ -203,7 +256,7 @@ export class TypingEngine {
   start(): void {
     if (this.isStarted || this.isFinished) return;
     this.isStarted = true;
-    this.startTime = performance.now();
+    this.startTime = this.now();
     this.lastSampleTime = this.startTime;
     this.notify();
   }
@@ -222,15 +275,24 @@ export class TypingEngine {
     const { key } = event;
     if (event.isComposing || (key.length !== 1 && key !== "Backspace")) return;
     if (key !== "Backspace" && isShortcut(event)) return;
+    this.input(key === "Backspace" ? (deletesWord(event) ? BACK_WORD : BACK) : key);
+  }
+
+  /** Types one character, or one of the two delete signs. */
+  input(key: string): void {
+    if (this.isFinished || this.isFailed) return;
+    const deleting = key === BACK || key === BACK_WORD;
     // Space and Backspace have nothing to act on yet, so they do not start the clock.
-    if (!this.isStarted && (key === "Backspace" || key === " " || !this.words.length)) return;
+    if (!this.isStarted && (deleting || key === " " || !this.words.length)) return;
 
     if (!this.isStarted) {
       this.start();
     }
 
-    if (key === "Backspace") {
-      this.handleBackspace(event);
+    this.pressed.push({ key, at: this.now() - this.startTime! });
+
+    if (deleting) {
+      this.handleBackspace(key === BACK_WORD);
     } else if (key === " ") {
       this.handleSpace();
     } else {
@@ -270,6 +332,10 @@ export class TypingEngine {
     this.totalTyped = 0;
     this.lastKeyCorrect = true;
     this.keystrokeLog = [];
+    this.pressed = [];
+    this.replay = null;
+    this.wordStart = 0;
+    this.burst = 0;
     this.wpmSamples = [];
     this.timeline = [];
     this.lastSampleTime = 0;
@@ -302,7 +368,7 @@ export class TypingEngine {
     }
     return {
       revision: this.revision,
-      keyStats: [...this.keyStats].map(([key, value]) => ({ key, ...value })),
+      keyStats: [...this.keyStats].map(([key, value]) => { const ms = this.analysis?.reach.get(key); return { key, ...value, ...(ms ? { ms } : {}) }; }),
       timeline: [...this.timeline],
       keyErrors: [...mistakes].map(([key,count]) => ({key,count})).sort((a,b) => b.count-a.count),
       words: this.words,
@@ -330,11 +396,19 @@ export class TypingEngine {
       slowPairs: this.analysis?.slowPairs ?? [],
       confusions: this.analysis?.confusions ?? [],
       typicalGapMs: this.analysis?.typicalGapMs ?? 0,
+      burst: this.burst,
+      missedWords: this.analysis?.missedWords ?? [],
+      slowWords: this.analysis?.slowWords ?? [],
+      replay: this.replay,
     };
   }
 
   getKeystrokeLog(): readonly KeystrokeRecord[] {
     return this.keystrokeLog;
+  }
+
+  get wordIndex(): number {
+    return this.currentWordIndex;
   }
 
   getWpmSamples(): readonly number[] {
@@ -401,6 +475,12 @@ export class TypingEngine {
         this.countMistake(key, expected);
         return;
       }
+      if (!isCorrect && this.config.deleteOnError !== "off") {
+        this.countMistake(key, expected);
+        this.clearFrom(this.config.deleteOnError === "word" ? 0 : Math.max(0, charIndex - 1));
+        this.correctedLast = true;
+        return;
+      }
 
       const newChars = [...word.chars];
       newChars[charIndex] = { char: expected, typed: key, status: isCorrect ? "correct" : "incorrect" };
@@ -448,7 +528,19 @@ export class TypingEngine {
 
   private handleSpace(): void {
     const word = this.words[this.currentWordIndex];
-    if (!word || this.currentCharIndex === 0) return;
+    if (!word) return;
+    if (this.currentCharIndex === 0) {
+      if (!this.config.strictSpace) return;
+      const wanted = word.chars[0]!.char;
+      this.countKey(wanted, false);
+      this.countMistake(" ", wanted);
+      if (this.config.difficulty === "master") this.fail("You chose to stop at the first wrong key.");
+      return;
+    }
+    if (this.config.strictSpace && this.currentCharIndex < word.chars.length) {
+      this.handleCharacter(" ");
+      return;
+    }
 
     const missed = word.chars.slice(this.currentCharIndex).length;
     const hasErrors = word.chars.some((c) => c.status === "incorrect" || c.status === "extra");
@@ -490,11 +582,30 @@ export class TypingEngine {
       this.correctKeystrokes++;
       this.recordKeystroke(" ", true, " ");
     }
+    const now = this.now(), typed = this.originalText[this.currentWordIndex]?.length ?? 0;
+    this.burst = calculateWPM(typed + 1, now - (this.wordStart || this.startTime!));
+    this.wordStart = now;
     this.currentWordIndex++;
     this.currentCharIndex = 0;
+    if (this.config.minBurst > 0 && this.currentWordIndex > 1 && typed > 2 && this.burst < this.config.minBurst) {
+      this.fail(`That word went under the ${this.config.minBurst} WPM you set for every word.`);
+    }
   }
 
-  private handleBackspace(event: KeyboardEvent): void {
+  /** Empties the current word from this letter on. */
+  private clearFrom(target: number): void {
+    const word = this.words[this.currentWordIndex];
+    if (!word) return;
+    const length = this.originalText[this.currentWordIndex]?.length ?? 0;
+    this.correctChars -= word.chars.slice(target).filter((c) => c.status === "correct").length;
+    this.replaceWord(this.currentWordIndex, {
+      ...word,
+      chars: word.chars.slice(0, Math.max(length, target)).map((c, index) => index < target ? c : { char: c.char, status: "pending" }),
+    });
+    this.currentCharIndex = target;
+  }
+
+  private handleBackspace(wholeWord: boolean): void {
     if (this.config.confidenceMode === "max") return;
 
     if (this.currentCharIndex === 0) {
@@ -509,19 +620,11 @@ export class TypingEngine {
       this.currentCharIndex = previous.chars.length - missed;
       this.backspaceCount++;
       this.correctedLast = true;
-      if (!deletesWord(event)) return;
+      if (!wholeWord) return;
     }
 
-    const word = this.words[this.currentWordIndex];
-    if (!word || this.currentCharIndex === 0) return;
-    const target = deletesWord(event) ? 0 : this.currentCharIndex - 1;
-    const length = this.originalText[this.currentWordIndex]?.length ?? 0;
-    this.correctChars -= word.chars.slice(target).filter((c) => c.status === "correct").length;
-    this.replaceWord(this.currentWordIndex, {
-      ...word,
-      chars: word.chars.slice(0, Math.max(length, target)).map((c, index) => index < target ? c : { char: c.char, status: "pending" }),
-    });
-    this.currentCharIndex = target;
+    if (!this.words[this.currentWordIndex] || this.currentCharIndex === 0) return;
+    this.clearFrom(wholeWord ? 0 : this.currentCharIndex - 1);
     this.backspaceCount++;
     this.correctedLast = true;
   }
@@ -531,8 +634,8 @@ export class TypingEngine {
     this.isFailed = true;
     this.isFinished = true;
     this.failReason = reason;
-    this.endTime = performance.now();
-    this.analysis = analyseKeystrokes(this.keystrokeLog);
+    this.endTime = this.now();
+    this.review();
   }
 
   private checkThresholds(): void {
@@ -560,7 +663,7 @@ export class TypingEngine {
   private recordKeystroke(key: string, correct: boolean, expected: string): void {
     this.keystrokeLog.push({
       key,
-      timestamp: performance.now(),
+      timestamp: this.now(),
       correct,
       expected,
       flowing: !this.correctedLast,
@@ -571,8 +674,8 @@ export class TypingEngine {
   }
 
   private sampleWPM(): void {
-    if (!this.startTime) return;
-    const now = performance.now();
+    if (this.startTime === null) return;
+    const now = this.now();
     if (now - this.lastSampleTime >= 1000) {
       const elapsed = now - this.startTime;
       const wpm = calculateWPM(this.correctChars, elapsed);
@@ -599,8 +702,8 @@ export class TypingEngine {
 
   private checkCompletion(): void {
     // Check time-based completion
-    if (this.duration > 0 && this.startTime) {
-      const elapsed = performance.now() - this.startTime;
+    if (this.duration > 0 && this.startTime !== null) {
+      const elapsed = this.now() - this.startTime;
       if (elapsed >= this.duration * 1000) {
         this.finish();
         return;
@@ -638,23 +741,38 @@ export class TypingEngine {
   private finish(): void {
     if (this.isFinished) return;
     this.isFinished = true;
-    this.endTime = this.duration > 0 && this.startTime !== null ? Math.min(performance.now(), this.startTime + this.duration * 1000) : performance.now();
+    this.endTime = this.duration > 0 && this.startTime !== null ? Math.min(this.now(), this.startTime + this.duration * 1000) : this.now();
 
     const elapsed = this.getElapsedMs();
     const finalWpm = calculateWPM(this.correctChars, elapsed);
     this.wpmSamples.push(finalWpm);
     this.cachedConsistency = calculateConsistency(this.wpmSamples);
     this.captureSample();
-    this.analysis = analyseKeystrokes(this.keystrokeLog);
+    this.review();
+  }
+
+  private review(): void {
+    this.analysis = { ...analyseKeystrokes(this.keystrokeLog), ...analyseWords(this.keystrokeLog, this.originalText) };
+    let before = 0;
+    const { difficulty, stopOnError, deleteOnError, confidenceMode, freedomMode, strictSpace, quickEnd } = this.config;
+    this.replay = {
+      // A few words past the end, so a timed run looks as it did.
+      text: this.originalText.slice(0, this.currentWordIndex + 14).join(" "),
+      keys: this.pressed.map((press) => press.key).join(""),
+      gaps: this.pressed.map((press) => { const at = Math.round(press.at), gap = at - before; before = at; return gap; }),
+      total: Math.round(this.getElapsedMs()),
+      rules: { difficulty, stopOnError, deleteOnError, confidenceMode, freedomMode, strictSpace, quickEnd },
+    };
   }
 
   private getElapsedMs(): number {
-    if (!this.startTime) return 0;
-    const end = this.endTime ?? performance.now();
+    if (this.startTime === null) return 0;
+    const end = this.endTime ?? this.now();
     return end - this.startTime;
   }
 
   private notify(): void {
+    if (!this.listeners.size) return;
     const state = this.getState();
     for (const listener of this.listeners) {
       listener(state);

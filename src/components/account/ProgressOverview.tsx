@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { coreLessons } from '../../data/curriculum';
 import type { SavedSession } from '../../hooks/useAccount';
 import { useGoals } from '../../hooks/useGoals';
@@ -61,21 +61,30 @@ function verdict(before: number | null, now: number | null, unit: string, size: 
   return `${lead}, ${Math.abs(difference)}${unit === '%' ? ' points' : unit} ${difference > 0 ? 'higher' : 'lower'} than the ${size === 1 ? 'one' : size} before.`;
 }
 
-/** Five weeks of keys, darker for more typing. Weeks start on Monday. */
+/** Five weeks of keys, or a whole year of small ones, darker for more typing. Weeks start on Monday. */
 function Days({ rows, typedOn }: { rows: ActivityRow[]; typedOn: number }) {
   const { goals } = useGoals();
-  const [active, setActive] = useState<string | null>(null);
-  const days = useMemo(() => dailyActivity(rows, new Date(), 28 + (new Date().getDay() + 6) % 7 + 1), [rows]);
+  const [active, setActive] = useState<string | null>(null), [span, setSpan] = useState<'weeks' | 'year'>('weeks'), year = span === 'year';
+  const days = useMemo(() => dailyActivity(rows, new Date(), (year ? 364 : 28) + (new Date().getDay() + 6) % 7 + 1), [rows, year]);
+  // A year is wider than a phone. It opens at today.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (year && strip.current) strip.current.scrollLeft = strip.current.scrollWidth; }, [year]);
+  // Each month is named over the first week that starts in it.
+  const months = useMemo(() => days.filter((_, index) => index % 7 === 0).map((day, week, all) => day.day.slice(5, 7) !== all[week - 1]?.day.slice(5, 7) && week < all.length - 2 ? new Date(`${day.day}T12:00:00`).toLocaleDateString(undefined, { month: 'short' }) : '').map((month, week, all) => week === 0 && (all[1] || all[2]) ? '' : month), [days]);
   const level = (day: typeof days[number]) => !day.count ? 0 : day.seconds >= goals.minutes * 60 ? 3 : day.seconds >= goals.minutes * 30 ? 2 : 1;
   const current = days.find(day => day.day === active) ?? days[days.length - 1]!;
   const typed = days.filter(day => day.count).length;
   const name = (day: string) => dayLabel(Date.parse(`${day}T12:00:00`));
-  return <section className="sheet" aria-labelledby="days-title"><h2 id="days-title">Days you typed</h2>
-    <p className="quiet">{typedOn} {typedOn === 1 ? 'day' : 'days'} so far. Short and often beats long and rare.</p>
-    <div className="day-keys" role="img" aria-label={`You typed on ${typed} of the last ${days.length} days`} onPointerLeave={() => setActive(null)}>
+  return <section className="sheet days-sheet" data-span={span} aria-labelledby="days-title"><div className="sheet-head"><div><h2 id="days-title">Days you typed</h2>
+      <p className="quiet">{typedOn} {typedOn === 1 ? 'day' : 'days'} so far. Short and often beats long and rare.</p></div>
+      <div className="segmented" role="group" aria-label="How far back">{([['weeks', '5 weeks'], ['year', 'Year']] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={span === value} onClick={() => { setSpan(value); setActive(null); }}>{label}</button>)}</div></div>
+    {year ? <div className="year-strip" ref={strip} tabIndex={0} role="img" aria-label={`You typed on ${typed} of the last ${days.length} days`} onPointerLeave={() => setActive(null)}><div className="year-keys">
+      {months.map((month, week) => <b key={week} style={{ gridColumn: week + 1 }}>{month}</b>)}
+      {days.map((day, index) => <span key={day.day} style={{ gridColumn: Math.floor(index / 7) + 1, gridRow: index % 7 + 2 }} data-level={level(day)} data-active={day === current && active !== null || undefined} onPointerEnter={() => setActive(day.day)} onPointerDown={() => setActive(day.day)}/>)}
+    </div></div> : <div className="day-keys" role="img" aria-label={`You typed on ${typed} of the last ${days.length} days`} onPointerLeave={() => setActive(null)}>
       {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, index) => <b key={index}>{letter}</b>)}
       {days.map(day => <span key={day.day} data-level={level(day)} data-active={day === current && active !== null || undefined} onPointerEnter={() => setActive(day.day)} onPointerDown={() => setActive(day.day)}>{Number(day.day.slice(-2))}</span>)}
-    </div>
+    </div>}
     <p className="timeline-readout"><strong>{name(current.day)}</strong><span>{current.count ? `${timeLabel(current.seconds)} in ${current.count} ${current.count === 1 ? 'run' : 'runs'}` : 'No typing'}</span></p>
     <p className="heat-legend day-legend"><span><i data-level="1"/> Some</span><span><i data-level="2"/> Half your goal</span><span><i data-level="3"/> {goals.minutes} minutes or more</span></p>
   </section>;

@@ -6,7 +6,8 @@ import { useAccount, type SessionKind } from './useAccount';
 
 // A record is written once, on completion or when an active attempt is left/restarted.
 // No storage or network work happens on individual keystrokes.
-export function useAttemptRecorder(state: EngineState, kind: SessionKind, mode: string, metadata: Record<string, unknown>) {
+export function useAttemptRecorder(state: EngineState, kind: SessionKind, mode: string, metadata: Record<string, unknown>, book?: ReadonlySet<string>) {
+  const watched = useRef(book); watched.current = book;
   const { user, loading, saveSession, syncAttempt } = useAccount();
   const owner = loading ? undefined : user?.id ?? null;
   const attempt = useRef<{ start: number; id: string; userId: string | null | undefined; saved: boolean; state: EngineState; mode: string; metadata: Record<string, unknown> } | null>(null);
@@ -15,7 +16,7 @@ export function useAttemptRecorder(state: EngineState, kind: SessionKind, mode: 
     const current = attempt.current;
     if (!current || current.saved || current.userId !== (account.current.user?.id ?? null)) return;
     const outcome = abandoned && !current.state.isFinished ? 'abandoned' : current.state.isFailed ? 'failed' : 'completed';
-    current.saved = account.current.saveSession({ id: current.id, kind, mode: current.mode, occurred_at: new Date().toISOString(), data: { ...typingSessionData(current.state, object(current.metadata.configuration).textType !== 'custom text'), ...current.metadata, outcome, attemptTracking: 1 } });
+    current.saved = account.current.saveSession({ id: current.id, kind, mode: current.mode, occurred_at: new Date().toISOString(), data: { ...typingSessionData(current.state, !String(object(current.metadata.configuration).textType).startsWith('custom text'), watched.current), ...current.metadata, outcome, attemptTracking: 1 } });
   }
   const persistRef = useRef(persist); persistRef.current = persist;
   useEffect(() => {

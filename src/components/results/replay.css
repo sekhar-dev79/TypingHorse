@@ -1,0 +1,45 @@
+/* A run played back: the text, the keys, and a strip that shows where it went fast, stopped or slipped. */
+.replay { display: grid; gap: 16px; }
+.replay > * { min-width: 0; }
+.replay > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 28px; }
+.replay > header > div:first-child { flex: 1 1 320px; }
+.replay h2 { margin-bottom: 4px; }
+.replay > header p { color: var(--th-text-secondary); }
+.replay-now { display: flex; align-items: center; gap: 14px; }
+.replay-now .horse { width: 96px; }
+.replay-now p { min-width: 118px; line-height: 1.2; }
+.replay-now strong { font: 700 2rem/1 var(--font-display); color: var(--th-accent); font-variant-numeric: tabular-nums; }
+.replay-now span { display: block; font-size: .9rem; color: var(--th-text-muted); }
+.replay-stage { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(16px, 2.4vw, 34px); align-items: center; padding: clamp(12px, 1.6vw, 22px); border-radius: 13px; background: var(--th-surface); }
+.replay-text { height: calc(1.9em * 4); font-size: 1.28rem; line-height: 1.9; cursor: default; }
+.replay-text .typing-content { padding-bottom: 3em; }
+.replay-keys .keyboard { max-width: 560px; }
+.replay-track { position: relative; height: 74px; margin-top: 4px; }
+.replay-speeds { position: absolute; inset: 0 0 14px; display: flex; align-items: flex-end; gap: 1px; }
+.replay-speeds i { flex: 1; min-width: 0; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--th-accent) 30%, var(--th-card-bg)); }
+.replay-speeds i[data-done='true'] { background: var(--th-accent); }
+.replay-track > b { position: absolute; bottom: 0; height: 9px; border-radius: 3px; pointer-events: none; }
+.replay-track > b[data-kind='mistake'] { width: 4px; margin-left: -2px; background: var(--th-incorrect); z-index: 1; }
+.replay-track > b[data-kind='pause'] { min-width: 5px; background: repeating-linear-gradient(-45deg, var(--th-text-muted) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--th-text-muted); }
+.replay-head { position: absolute; top: -4px; bottom: 0; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--th-text-primary); pointer-events: none; z-index: 2; }
+.replay-track > input[type='range'] { position: absolute; inset: -4px 0 0; width: 100%; height: calc(100% + 4px); opacity: 0; margin: 0; }
+.replay-track:has(input:focus-visible) { outline: 3px solid var(--th-accent); outline-offset: 5px; border-radius: 6px; }
+.replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.replay-play { min-width: 146px; }
+.replay-time { font: 600 1.05rem var(--font-type); font-variant-numeric: tabular-nums; }
+.replay-jumps { display: flex; }
+.replay-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-left: auto; color: var(--th-text-secondary); font-size: .93rem; }
+.replay-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.replay-legend i { width: 15px; height: 11px; border-radius: 3px; background: var(--th-accent); }
+.replay-legend i[data-kind='mistake'] { width: 5px; background: var(--th-incorrect); }
+.replay-legend i[data-kind='pause'] { background: repeating-linear-gradient(-45deg, var(--th-text-muted) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--th-text-muted); }
+.replay-list h3 { margin-bottom: 8px; }
+.replay-list ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 6px 14px; margin: 0; padding: 0; list-style: none; }
+.replay-list li button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 6px 12px; border-radius: 10px; text-align: left; }
+.replay-list li button:hover { background: var(--th-surface-hover); }
+.replay-list li svg { margin-left: auto; flex: none; color: var(--th-accent); }
+.replay-list time { font: 600 .95rem var(--font-type); color: var(--th-text-muted); }
+.replay-list .key { font-size: .88rem; border-bottom-width: 2px; }
+
+@media (max-width: 1000px) { .replay-stage { grid-template-columns: minmax(0, 1fr); } .replay-legend { margin-left: 0; } }
+@media (max-width: 720px) { .replay-keys { display: none; } .replay-text { font-size: 1.15rem; } .replay-now .horse { width: 74px; } .replay-play { flex: 1 1 100%; } }

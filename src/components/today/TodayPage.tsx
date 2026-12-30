@@ -1,6 +1,7 @@
 import { ArrowRight, Check, Flame } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import type { AppMode } from '../../app/routes';
+import { useNavigation } from '../../app/navigation';
 import { useSettings } from '../../core/settingsStore';
 import { useAccount } from '../../hooks/useAccount';
 import { useAttemptRecorder } from '../../hooks/useAttemptRecorder';
@@ -9,6 +10,9 @@ import { useTypingRun } from '../../hooks/useTypingRun';
 import type { DrillFocus } from '../../lib/focus';
 import { hasFocus } from '../../lib/focus';
 import { gaitFor, nextGait } from '../../lib/gaits';
+import { localDay, object } from '../../lib/activity';
+import { dailyRide } from '../../lib/daily';
+import { openMistakes } from '../../lib/mistakes';
 import { dayPlan, type PlanStep } from '../../lib/plan';
 import { keyEvidence } from '../../lib/skillInsights';
 import { GaitTrack, Horse } from '../brand/Horse';
@@ -62,20 +66,22 @@ function Welcome({ onNavigate, onPractise, onStart }: Props & { onStart: () => v
     <div className="start-choices">
       <button type="button" onClick={() => onNavigate('learn')}><strong>I look at the keys</strong><span>Take the course from the first key.</span><ArrowRight size={20}/></button>
       <button type="button" onClick={() => onPractise(null)}><strong>I know them, but I am slow</strong><span>Drills that adapt to your weak keys.</span><ArrowRight size={20}/></button>
-      <button type="button" onClick={() => onNavigate('games')}><strong>I just want to play</strong><span>Thirteen games that train real skills.</span><ArrowRight size={20}/></button>
+      <button type="button" onClick={() => onNavigate('games')}><strong>I just want to play</strong><span>Nineteen games that train real skills, seven of them in 3D.</span><ArrowRight size={20}/></button>
     </div>
   </section>;
 }
 
 function Dashboard({ onNavigate, onGame, onPractise }: Props) {
   const { progress, user } = useAccount();
-  const { goals } = useGoals();
+  const { goals } = useGoals(), { daily } = useNavigation(), { keyLayout } = useSettings().settings;
   const plan = useMemo(() => dayPlan(progress.sessions, progress.lessons), [progress.sessions, progress.lessons]);
-  const heat = useMemo(() => heatFrom(keyEvidence(progress.sessions.slice(-60))), [progress.sessions]);
+  const heat = useMemo(() => heatFrom(keyEvidence(progress.sessions.slice(-60)), keyLayout), [progress.sessions, keyLayout]);
   const minutes = plan.secondsToday / 60, reached = minutes >= goals.minutes;
+  const book = useMemo(() => openMistakes(progress.sessions), [progress.sessions]), [ride] = useState(() => dailyRide());
+  const rides = progress.sessions.filter(session => object(session.data.configuration).textType === 'daily ride' && localDay(new Date(session.occurred_at)) === ride.day).map(session => Number(session.data.wpm) || 0);
   const upNext = plan.steps.find(step => !step.done);
   const done = plan.steps.filter(step => step.done).length;
-  const open = (step: PlanStep) => step.id === 'warmup' ? onPractise(null) : step.id === 'game' ? onGame(step.game!) : onNavigate(step.id === 'lesson' ? 'learn' : 'test');
+  const open = (step: PlanStep) => step.id === 'warmup' ? onPractise(step.focus ?? null) : step.id === 'game' ? onGame(step.game!) : onNavigate(step.id === 'lesson' ? 'learn' : 'test');
   const further = plan.speed === null ? null : nextGait(plan.speed);
 
   return <section className="today">
@@ -96,12 +102,14 @@ function Dashboard({ onNavigate, onGame, onPractise }: Props) {
       </aside>
     </div>
     <div className="today-lower">
+      <section className="sheet today-card"><h2>Daily ride {ride.number}</h2><p>{ride.title}. The same text for everyone, new every day.</p><p className="quiet">{rides.length ? `Your best today: ${Math.max(...rides)} WPM.` : 'You have not ridden it yet.'}</p><button type="button" className="secondary-button" onClick={daily}>{rides.length ? 'Beat it' : 'Ride it'}</button></section>
+      <section className="sheet today-card"><h2>Mistake book</h2>{book.length ? <><p>{book.length} {book.length === 1 ? 'word' : 'words'} to put right.</p><ul className="missed-words">{book.slice(0, 6).map(entry => <li key={entry.word}>{entry.word}</li>)}</ul><button type="button" className="secondary-button" onClick={() => onPractise({ keys: [], pairs: [], words: book.slice(0, 16).map(entry => entry.word) })}>Practise them</button></> : <p>Empty. Words you get wrong are kept here until you have typed them cleanly three times.</p>}</section>
       <section className="sheet today-speed"><h2>Your pace</h2>{plan.speed === null ? <><p>Take a test to see how fast you are.</p><button type="button" className="secondary-button" onClick={() => onNavigate('test')}>Speed test</button></> : <>
         <div className="today-speed-head"><p className="result-speed"><strong>{plan.speed}</strong> WPM</p><Horse gait={gaitFor(plan.speed).id} moving/></div>
         <GaitScale wpm={plan.speed}/>
         <p className="quiet">Average of your latest runs{plan.accuracy !== null ? `, at ${Math.round(plan.accuracy)}% accuracy` : ''}. {further ? `${further.missing} WPM to a ${further.gait.label.toLowerCase()}.` : ''} Best so far: {plan.best}.</p>
       </>}</section>
-      <section className="sheet"><h2>Your keys</h2><p className="quiet today-keys-note">{hasFocus(plan.focus) ? <>Worth some care: {[...plan.focus.keys.map(key => key.toUpperCase()), ...plan.focus.pairs].slice(0, 6).map(key => <kbd className="key" key={key}>{key}</kbd>)}</> : 'Colours show where mistakes happen, once a key has been typed ten times.'}</p><Keyboard label="Keyboard coloured by how often each key goes wrong" heat={heat} minimum={10}/><HeatLegend/></section>
+      <section className="sheet"><h2>Your keys</h2><p className="quiet today-keys-note">{hasFocus(plan.focus) ? <>Worth some care: {[...plan.focus.keys.map(key => key.toUpperCase()), ...plan.focus.pairs].slice(0, 6).map(key => <kbd className="key" key={key}>{key}</kbd>)}</> : 'Colours show where mistakes happen, once a key has been typed ten times.'}</p><Keyboard label="Keyboard coloured by how often each key goes wrong" heat={heat} layout={keyLayout} minimum={10}/><HeatLegend/></section>
     </div>
     {!user && progress.sessions.length >= 3 && <p className="quiet today-note">Your progress is kept in this browser only.</p>}
   </section>;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useAccount } from '../../hooks/useAccount';
 import { Horse } from '../brand/Horse';
 
@@ -11,6 +11,8 @@ export function SessionReport({ title, subtitle, metrics, details, children, act
   useEffect(() => { if (!loading && session.current && !saved.current) saved.current = saveSession(session.current); }, [user, loading, saveSession, syncAttempt]);
   // Enter plays again, but not in the first moment, when the last word may still be under your fingers.
   const actionRow = useRef<HTMLDivElement>(null);
+  // The report starts at its heading, wherever the game was on the page.
+  useLayoutEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, []);
   useEffect(() => { const later = setTimeout(() => { if (document.activeElement === document.body) actionRow.current?.querySelector<HTMLElement>('.primary-button')?.focus({ preventScroll: true }); }, 700); return () => clearTimeout(later); }, []);
   const score = gameData?.score;
   const best = useMemo(() => progress.sessions.reduce((top, row) => row.kind === 'game' && row.mode === subtitle && row.id !== session.current?.id && typeof row.data.score === 'number' ? Math.max(top, row.data.score) : top, 0), [progress.sessions, subtitle]);

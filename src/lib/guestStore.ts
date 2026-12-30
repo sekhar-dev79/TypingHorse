@@ -5,6 +5,8 @@ const SESSIONS = 'th-guest-sessions', LESSONS = 'th-guest-lessons', GOALS = 'th-
 export const GUEST_LIMIT = 200;
 // Full transcripts are large. Everything the charts and drills need is kept.
 const heavy = ['words', 'timeline', 'wpmSamples', 'settings', 'startTime', 'endTime', 'revision'];
+/** Recordings are kept for the latest runs only. */
+export const GUEST_REPLAYS = 30;
 
 export function compactSession(session: SavedSession): SavedSession {
   return { ...session, data: Object.fromEntries(Object.entries(session.data).filter(([key]) => !heavy.includes(key) || (key === 'settings' && !session.data.configuration))) };
@@ -14,7 +16,8 @@ const validSession = (value: unknown): value is SavedSession => {
   return !!row && typeof row.id === 'string' && ['test', 'practice', 'lesson', 'game'].includes(row.kind) && typeof row.mode === 'string' && Number.isFinite(Date.parse(row.occurred_at)) && !!row.data && typeof row.data === 'object';
 };
 export function addGuestSession(list: SavedSession[], session: SavedSession): SavedSession[] {
-  return [...list.filter(row => row.id !== session.id), compactSession(session)].slice(-GUEST_LIMIT);
+  const all = [...list.filter(row => row.id !== session.id), compactSession(session)].slice(-GUEST_LIMIT);
+  return all.map((row, index) => row.data.replay && index < all.length - GUEST_REPLAYS ? { ...row, data: { ...row.data, replay: null } } : row);
 }
 
 function read(key: string): unknown { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } }

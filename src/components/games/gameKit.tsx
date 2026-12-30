@@ -1,6 +1,7 @@
 import { Pause, Play, Square } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as KeyPress, type ReactNode } from 'react';
 import { useGameAttempt } from '../../hooks/useGameAttempt';
+import { finishLetter, readTyped, SENTINEL } from '../typing/typedText';
 
 export type GamePhase = 'ready' | 'playing' | 'finished';
 
@@ -38,13 +39,15 @@ export function useGame(name: string, configuration: Record<string, unknown>) {
   useAutoPause(phase === 'playing', () => setPaused(true));
   useGameAttempt(phase, paused, name, configuration);
   const start = useCallback(() => { clock.reset(); setPaused(false); setRun(value => value + 1); setPhase('playing'); }, [clock.reset]);
-  return { phase, paused, active, run, start, finish: useCallback(() => setPhase('finished'), []), setup: useCallback(() => setPhase('ready'), []), togglePause: useCallback(() => setPaused(value => !value), []), resume: useCallback(() => setPaused(false), []), seconds: clock.seconds };
+  // Lets the last move play out before the results. Stopping or starting again first calls it off.
+  const ending = useRef(0); useEffect(() => () => clearTimeout(ending.current), [phase, run]);
+  const finishSoon = useCallback((wait: number) => { clearTimeout(ending.current); ending.current = window.setTimeout(() => setPhase('finished'), wait); }, []);
+  return { phase, paused, active, run, start, finishSoon, finish: useCallback(() => setPhase('finished'), []), setup: useCallback(() => setPhase('ready'), []), togglePause: useCallback(() => setPaused(value => !value), []), resume: useCallback(() => setPaused(false), []), seconds: clock.seconds };
 }
 
 /** Runs on Enter and stops there. Otherwise the same press can also trigger whatever takes the focus next. */
 export const onEnter = (run: () => void) => (event: KeyPress) => { if (event.key !== 'Enter' || event.nativeEvent.isComposing) return; event.preventDefault(); if (!event.repeat) run(); };
 
-const SENTINEL = '\u200b';
 /** An invisible field laid over the stage. It works with real keyboards and with the ones on phones. */
 export function KeyCatcher({ enabled, onKey, label, onFocusChange }: { enabled: boolean; onKey: (key: string) => void; label: string; onFocusChange?: (focused: boolean) => void }) {
   const input = useRef<HTMLInputElement>(null), latest = useRef({ enabled, onKey, onFocusChange }); latest.current = { enabled, onKey, onFocusChange };
@@ -71,10 +74,7 @@ export function KeyCatcher({ enabled, onKey, label, onFocusChange }: { enabled: 
         if (event.key.length !== 1 && event.key !== 'Backspace') return;
         event.preventDefault(); if (!event.repeat || event.key === 'Backspace') onKey(event.key);
       }}
-      onInput={event => {
-        const field = event.currentTarget, value = field.value; field.value = SENTINEL;
-        if (!value) onKey('Backspace'); else for (const key of value.replace(SENTINEL, '')) onKey(key);
-      }}/>
+      onInput={event => readTyped(event.currentTarget, (event.nativeEvent as InputEvent).isComposing, onKey)} onCompositionEnd={event => finishLetter(event.currentTarget, onKey)}/>
     {enabled && !focused && <span className="catcher-note" aria-hidden="true">Type or tap here to carry on</span>}
   </>;
 }

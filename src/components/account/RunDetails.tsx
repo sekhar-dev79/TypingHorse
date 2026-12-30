@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import type { TypingSample } from '../../core/TypingEngine';
 import { useAccount, type SavedSession } from '../../hooks/useAccount';
 import { activityRow, numeric, object, timeLabel } from '../../lib/activity';
 import { supabase } from '../../lib/supabase';
+import { readReplay } from '../../core/replayLog';
+import { RunReplay } from '../results/RunReplay';
 import { SpeedChart } from '../results/SpeedChart';
 
 export function download(contents: string, name: string, type: string) {
@@ -30,6 +32,7 @@ export function RunDetails({ id, session }: { id: string; session: SavedSession 
   }, [session, user, attempt]);
   const data = (full ?? session).data, row = activityRow(full ?? session);
   const samples = Array.isArray(data.timeline) ? data.timeline.filter((item): item is TypingSample => ['seconds', 'wpm', 'rawWpm', 'accuracy', 'errors'].every(key => numeric(object(item)[key]) !== null)) : [];
+  const replay = useMemo(() => readReplay(full?.data.replay), [full]);
   const words = list(data.words), rounds = list(data.records), settings = Object.entries(object(data.settings));
   const numbers: [string, unknown][] = session.kind === 'game' ? [...list(data.metrics), ...list(data.details)].map(item => [String(item.label), item.value]) : [
     ['Time', timeLabel(row.seconds)], ['Speed counting mistakes', numeric(data.rawWpm) === null ? null : `${data.rawWpm} WPM`], ['Evenness', row.consistency === null ? null : `${Math.round(row.consistency)}%`], ['Correct letters', data.correctChars], ['Wrong presses', data.incorrectChars],
@@ -39,6 +42,7 @@ export function RunDetails({ id, session }: { id: string; session: SavedSession 
     {!full && !error && <p role="status" className="quiet">Fetching the full run…</p>}
     {error && <p role="alert">The full run could not be loaded. These are the main numbers. <button type="button" className="text-button" onClick={() => setAttempt(value => value + 1)}>Try again</button></p>}
     {numbers.length > 0 && <dl className="measure-list">{numbers.map(([label, value], index) => <div key={`${label}-${index}`}><dt>{label}</dt><dd>{plain(value)}</dd></div>)}</dl>}
+    {replay && <RunReplay log={replay} heading="Watch this run again"/>}
     {samples.length > 0 && <SpeedChart samples={samples} duration={row.seconds ?? samples[samples.length - 1]!.seconds}/>}
     {rounds.length > 0 && <details><summary>Round by round</summary><ul className="run-rounds">{rounds.map((round, index) => <li key={index}><b>{String(round.label ?? round.target ?? `Round ${index + 1}`)}</b><span className="quiet">{[round.solved ? round.firstTry ? 'Right first time' : 'Solved' : 'Not solved', numeric(round.seconds) === null ? '' : timeLabel(Number(round.seconds)), numeric(round.errors) ? `${round.errors} ${round.errors === 1 ? 'slip' : 'slips'}` : ''].filter(Boolean).join(', ')}</span></li>)}</ul></details>}
     {words.length > 0 && <details><summary>What you typed ({words.length} words)</summary><div className="review-words">{words.slice(page * WORDS, (page + 1) * WORDS).map((word, index) => <span key={index}>{list(word.chars).map((char, at) => <span key={at} data-status={String(char.status)} title={char.status === 'correct' ? undefined : `Expected ${char.char}, typed ${char.typed ?? 'nothing'}`}>{String(char.char)}</span>)} </span>)}</div>

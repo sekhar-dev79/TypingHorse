@@ -1,0 +1,48 @@
+/* Settings */
+.settings-preview { margin-bottom: 20px; padding: clamp(16px, 2.4vw, 30px); overflow: hidden; }
+.settings-preview .typing-area { cursor: default; }
+.settings-preview .char b { position: relative; z-index: 1; font-weight: inherit; }
+.preview-caret.preview-caret { position: absolute; z-index: 0; inset: 0 auto 0 0; width: 3px; border-radius: 2px; background: var(--th-accent); }
+.preview-caret[data-style='keycap'] { inset: .08em -2px .02em -2px; width: auto; border-radius: 6px; background: var(--th-silk); box-shadow: 0 3px 0 color-mix(in srgb, var(--th-silk) 62%, #000); }
+.preview-caret[data-style='block'] { width: 100%; background: color-mix(in srgb, var(--th-accent) 32%, transparent); }
+.preview-caret[data-style='outline'] { width: 100%; background: transparent; border: 2px solid var(--th-accent); }
+.preview-caret[data-style='underline'] { width: 100%; inset-block: auto 0; height: 3px; }
+.settings-sections { columns: 2 440px; column-gap: 20px; }
+.settings-section { break-inside: avoid; margin-bottom: 20px; scroll-margin-top: 84px; }
+.settings-section > h2 { margin-bottom: 6px; }
+.settings-row { display: grid; gap: 8px; padding: 13px 0; border-bottom: 1px solid var(--th-divider); }
+.settings-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+.settings-row small { display: block; color: var(--th-text-muted); font-size: .94rem; }
+.settings-toggle { grid-template-columns: minmax(0, 1fr) auto; align-items: center; cursor: pointer; min-height: 52px; }
+.settings-row[data-side], .settings-text { grid-template-columns: minmax(0, 1fr) minmax(150px, 230px); align-items: center; }
+.settings-row[data-side] .select-control { width: 100%; }
+.settings-text input { min-height: 44px; padding: 8px 12px; width: 100%; }
+.settings-slider { grid-template-columns: minmax(0, 1fr) auto; }
+.settings-slider output { font-weight: 650; font-variant-numeric: tabular-nums; }
+.settings-slider input { grid-column: 1 / -1; width: 100%; }
+
+.settings-preview .char { line-height: 1.25; }
+.settings-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 -8px 16px; padding: 10px 8px; background: var(--th-background); }
+.settings-search { position: relative; flex: 1 1 260px; max-width: 420px; }
+.settings-search svg { position: absolute; left: 14px; top: 50%; margin-top: -9px; color: var(--th-text-muted); }
+.settings-search input { width: 100%; min-height: 48px; padding: 8px 14px 8px 42px; font-size: 1.05rem; }
+.settings-bar nav { display: flex; flex-wrap: wrap; gap: 2px; }
+.settings-bar nav button { min-height: 38px; padding: 6px 11px; border-radius: 9px; color: var(--th-text-secondary); font-weight: 560; }
+.settings-bar nav button:hover { background: var(--th-surface-hover); color: var(--th-text-primary); }
+.settings-none { margin-bottom: 20px; }
+.layout-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 14px; margin-top: 12px; }
+.layout-choices button { display: grid; gap: 3px; align-content: start; padding: 12px; border: 1px solid var(--th-divider); border-radius: 14px; text-align: left; }
+.layout-choices button:hover { background: var(--th-surface); }
+.layout-choices button[aria-pressed='true'] { outline: 3px solid var(--th-accent); outline-offset: -1px; }
+.layout-choices svg { width: 100%; border-radius: 9px; border: 1px solid var(--th-divider); margin-bottom: 7px; }
+.layout-choices strong small { font-weight: 560; color: var(--th-accent); }
+.layout-choices span { color: var(--th-text-secondary); font-size: .95rem; line-height: 1.4; }
+.picture-row { margin-top: 0; }
+.picture-row img { width: 92px; height: 56px; object-fit: cover; border-radius: 9px; border: 1px solid var(--th-divider); }
+.preset-form { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.preset-form label { flex: 1 1 190px; }
+.preset-form input { width: 100%; min-height: 46px; padding: 8px 13px; }
+.preset-list { margin: 10px 0 0; padding: 0; list-style: none; }
+.preset-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--th-divider); }
+.preset-list .button-row { margin: 0; }
+@media (max-width: 720px) { .settings-bar { position: static; } .settings-bar nav { display: none; } .settings-search { max-width: none; } .settings-row[data-side], .settings-text { grid-template-columns: minmax(0, 1fr); } }

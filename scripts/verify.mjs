@@ -4,18 +4,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { featureFiles, verifyFeatures } from './feature-checks.mjs';
 import { verifyRaceRooms } from './race-room-checks.mjs';
 
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'typinghorse-check-'));
 try {
   await fs.writeFile(path.join(temporary, 'package.json'), '{"type":"module"}');
-  for (const file of ['core/TypingEngine', 'utils/calculations', 'utils/consistency', 'themes/themes', 'utils/wordGenerator', 'data/words', 'utils/caretGeometry', 'components/games/skillRounds', 'components/games/trainingRounds', 'components/games/jumpRules', 'components/games/recallRules', 'components/games/dictationRules', 'components/games/checkoutRules', 'components/games/shortcutRules', 'components/games/journeyRules', 'components/games/raceRules', 'components/games/raceRoom', 'lib/sessionData', 'lib/activity', 'lib/learningGoals', 'lib/skillInsights', 'data/curriculum', 'data/academy', 'data/masteryLessons', 'data/passages', 'data/course', 'utils/fingerGuide', 'lib/gaits', 'lib/coach', 'lib/review', 'lib/focus', 'lib/guestStore', 'lib/records', 'lib/plan']) {
+  for (const file of ['core/TypingEngine', 'core/settings', 'core/layouts', 'core/replayLog', 'core/replay', 'data/twists', 'utils/spelling', 'lib/mistakes', 'lib/daily', 'lib/presets', 'lib/rosettes', 'data/extracts', 'utils/calculations', 'utils/consistency', 'themes/themes', 'utils/wordGenerator', 'data/words', 'utils/caretGeometry', 'components/games/skillRounds', 'components/games/trainingRounds', 'components/games/jumpRules', 'components/games/recallRules', 'components/games/dictationRules', 'components/games/checkoutRules', 'components/games/shortcutRules', 'components/games/journeyRules', 'components/games/raceRules', 'components/games/raceRoom', 'lib/sessionData', 'lib/activity', 'lib/learningGoals', 'lib/skillInsights', 'data/curriculum', 'data/academy', 'data/masteryLessons', 'data/passages', 'data/course', 'utils/fingerGuide', 'lib/gaits', 'lib/coach', 'lib/review', 'lib/focus', 'lib/guestStore', 'lib/records', 'lib/plan', ...featureFiles]) {
     const source = await fs.readFile(`src/${file}.ts`, 'utf8');
     const output = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText.replace(/from ["'](\.[^"']+)["']/g, 'from "$1.js"');
     await fs.mkdir(path.dirname(path.join(temporary, `${file}.js`)), { recursive: true });
     await fs.writeFile(path.join(temporary, `${file}.js`), output);
   }
-  const { advanceCaret, typingScrollTarget, caretGeometry, caretMotionDuration } = await import(pathToFileURL(path.join(temporary, 'utils/caretGeometry.js')));
+  const { advanceCaret, typingScrollTarget, caretGeometry, caretMotionDuration, placeInText } = await import(pathToFileURL(path.join(temporary, 'utils/caretGeometry.js')));
   assert.equal(typingScrollTarget(4, 4, 54, 3), 0, 'first row stays in place');
   assert.equal(typingScrollTarget(58, 4, 54, 3), 0, 'second row stays in place');
   assert.equal(typingScrollTarget(112, 4, 54, 3), 54, 'third row immediately moves into the second slot');
@@ -42,13 +43,15 @@ try {
   assert.equal(caretMotionDuration('high', -300, 0, 20, 30), 0, 'restart and large selection jumps must not sweep across the row');
   assert.equal(caretMotionDuration('high', 20, 48, 20, 30), 0, 'new rows must not animate diagonally');
   assert.equal(caretMotionDuration('high', 20, 0, 20, 30, true), 0, 'layout corrections and reduced motion must snap');
-  const container = {left:100, top:50, width:600, height:150};
-  const character = {left:140, top:70, width:20, height:48};
-  const caret = caretGeometry(container, character, 4, 120, 2, 1, 28, false);
+  const container = { getBoundingClientRect: () => ({ left: 100, top: 50, width: 600, height: 150 }), closest: () => null, scrollLeft: 4, scrollTop: 120, clientLeft: 2, clientTop: 1 };
+  const character = { getBoundingClientRect: () => ({ left: 140, top: 70, width: 20, height: 48 }) };
+  const caret = caretGeometry(placeInText(container, character), 28, false);
   assert.equal(caret.x, 42, 'caret accounts for scrolling and the padding-box origin');
   assert.equal(caret.height, 28 * 1.15, 'caret height follows the font, not the line spacing');
   assert.equal(caret.y + caret.height/2, 70 - 50 - 1 + 120 + 24, 'caret stays centered on the text line');
-  assert.equal(caretGeometry(container, character, 4, 120, 2, 1, 28, true).x, 62, 'end-of-word caret sits after the last character');
+  assert.equal(caretGeometry(placeInText(container, character), 28, true).x, 62, 'end-of-word caret sits after the last character');
+  const turned = { ...container, closest: () => ({}) }, word = { offsetLeft: 30, offsetTop: 96, offsetParent: turned }, letter = { offsetLeft: 12, offsetTop: 0, offsetWidth: 14, offsetHeight: 48, offsetParent: word };
+  assert.deepEqual(placeInText(turned, letter), { left: 42, top: 96, width: 14, height: 48 }, 'on a page turned by a twist the caret follows the layout, not the screen');
   const { createSkillRound, firstDifference, rhythmGrade } = await import(pathToFileURL(path.join(temporary, 'components/games/skillRounds.js')));
   const repairs = createSkillRound('proofreader', 'normal');
   assert.equal(repairs.length, 8);
@@ -428,7 +431,8 @@ try {
   const byFinger = skills.fingerEvidence([{ key: 'a', attempts: 40, errors: 2, accuracy: 95 }, { key: 'Q', attempts: 10, errors: 3, accuracy: 70 }, { key: ' ', attempts: 5, errors: 0, accuracy: 100 }]);
   assert.equal(byFinger.length, 9); assert.deepEqual(byFinger.filter(row => row.attempts).map(row => [row.name, row.attempts, row.rate]), [['Left little', 50, 10], ['Thumbs', 5, 0]]);
   assert.deepEqual(skills.mixUps([{ data: { confusions: [{ expected: 'b', typed: 'v', count: 2 }] } }, { data: { confusions: [{ expected: 'p', typed: 'o', count: 3 }, { expected: 'b', typed: 'v', count: 2 }, { expected: 'x' }] } }]), [{ expected: 'b', typed: 'v', count: 4 }, { expected: 'p', typed: 'o', count: 3 }]);
-  console.log(`Passed: caret smoothing and row scrolling, game challenges, adventure progression, race scoring and multiplayer queues, session data, engine behavior, vocabulary, and all ${Object.keys(themes).length} theme mappings.`);
+  await verifyFeatures(load);
+  console.log(`Passed: replay, mistake book, letters, books and 3D game rules, caret smoothing and row scrolling, game challenges, adventure progression, race scoring and multiplayer queues, session data, engine behavior, vocabulary, and all ${Object.keys(themes).length} theme mappings.`);
 } finally {
   await fs.rm(temporary, { recursive: true, force: true });
 }

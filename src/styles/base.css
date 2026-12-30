@@ -12,7 +12,8 @@
   font-size: 100%;
 }
 html { background: var(--th-background); scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }
-body { margin: 0; min-width: 320px; background: var(--th-background); color: var(--th-text-primary); font-size: 1rem; line-height: 1.55; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+/* The page colour is on html alone, so a background picture can lie between the two. */
+body { margin: 0; min-width: 320px; color: var(--th-text-primary); font-size: 1rem; line-height: 1.55; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 680; line-height: 1.18; letter-spacing: -.012em; text-wrap: balance; }
 h1 { font-size: clamp(1.75rem, 1.35rem + 1.7vw, 2.6rem); }
 h2 { font-size: clamp(1.2rem, 1.08rem + .5vw, 1.45rem); }

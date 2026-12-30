@@ -1,4 +1,9 @@
 import type { GameRoute } from '../../app/routes';
+import { useTheme } from '../../hooks/useTheme';
+
+/** Pictures of the 3D scenes, by day and by night. */
+const stills = import.meta.glob<string>('./stills/*.webp', { eager: true, query: '?url', import: 'default' });
+const still = (id: GameRoute, dark: boolean) => (dark && stills[`./stills/${id}-dark.webp`]) || stills[`./stills/${id}.webp`];
 
 /** A keycap drawn from the front. Everything on the shelf is built from these. */
 function Cap({ x, y, s = 34, w = s, label, tone = 'plain', turn = 0 }: { x: number; y: number; s?: number; w?: number; label?: string; tone?: 'plain' | 'silk' | 'lead'; turn?: number }) {
@@ -9,9 +14,8 @@ function Runner({ x, y, scale = 1, turn = 0, quiet = false }: { x: number; y: nu
   return <g transform={`translate(${x} ${y}) scale(${scale}) rotate(${turn} 60 50)`} className={quiet ? 'art-quiet' : 'art-lead'}><path d="M37 48 44 60 36 73 31 72 36 60 29 50Z M81 47 94 54 103 65 99 68 90 59 76 52Z M25 37C15 31 8 36 5 47 10 43 14 46 17 44 21 42 23 42 26 43Z M25 44 18 57 7 66 9 70 22 62 34 52Z M78 49 84 62 78 76 83 77 90 62 87 46Z M23 41C23 31 32 27 43 29 52 31 58 30 65 28 73 26 78 20 83 12L86 3 91 9C99 11 105 18 111 25 114 29 112 34 107 33 102 33 98 30 94 29 92 35 91 41 87 46 82 53 72 54 62 52 54 51 48 53 40 54 30 55 23 50 23 41Z"/><path className="art-silk" d="M84 9C76 12 70 18 64 27 70 27 77 23 84 14Z M46 26h17v13H46z"/></g>;
 }
 
-const scenes: Record<GameRoute, JSX.Element> = {
+const scenes: Partial<Record<GameRoute, JSX.Element>> = {
   reflex: <><circle className="art-line" cx="160" cy="72" r="30"/><circle className="art-line" cx="160" cy="72" r="58"/><circle className="art-line" cx="160" cy="72" r="90"/><path className="art-beam" d="M160 72 L232 34"/><Cap x={140} y={52} s={40} tone="lead" label="◆"/><Cap x={218} y={16} label="F" tone="silk" turn={10}/><Cap x={62} y={28} label="J" turn={-12}/><Cap x={88} y={94} label="K" turn={8}/><Cap x={226} y={92} label="D" turn={-6}/></>,
-  race: <>{[30, 72, 114].map(y => <path key={y} className="art-line" d={`M0 ${y + 18}H320`}/>)}<path className="art-post" d="M284 12h7v126h-7z"/><Runner x={60} y={8} scale={.5} quiet/><Runner x={176} y={38} scale={.64}/><Runner x={20} y={91} scale={.5} quiet/></>,
   kingdom: <><path className="art-hill" d="M0 118 Q80 60 170 104 T320 86 V144H0Z"/><path className="art-hill-near" d="M0 132 Q120 104 320 126 V144H0Z"/><Cap x={222} y={58} s={26} label="Q"/><Cap x={250} y={58} s={26} label="W"/><Cap x={278} y={58} s={26} label="E"/><Cap x={236} y={32} s={26} tone="silk" label="2"/><Cap x={264} y={32} s={26} label="3"/><Cap x={250} y={6} s={26} tone="lead" label="♛"/><Runner x={48} y={64} scale={.62}/></>,
   jump: <><path className="art-line" d="M0 128H320"/><path className="art-arc" d="M44 118 Q160 -20 282 118"/><Runner x={104} y={12} scale={.8} turn={-12}/><path className="art-post" d="M130 92h7v36h-7z M206 92h7v36h-7z"/><rect className="art-silk" x="124" y="98" width="95" height="8" rx="4"/><rect className="art-silk" x="124" y="112" width="95" height="8" rx="4"/></>,
   rhythm: <><path className="art-line" d="M0 74H320"/>{['f', 'j', 'd', 'k', 's', 'l'].map((key, index) => <Cap key={key} x={24 + index * 47} y={[56, 48, 66, 57, 40, 57][index]!} label={key} tone={index === 2 || index === 4 ? 'plain' : 'silk'}/>)}{[41, 88, 135, 182, 229, 276].map(x => <circle key={x} className="art-dot" cx={x} cy="120" r="4"/>)}</>,
@@ -24,4 +28,8 @@ const scenes: Record<GameRoute, JSX.Element> = {
   checkout: <><path className="art-paper" d="M44 6h104v124l-13-9-13 9-13-9-13 9-13-9-13 9-13-9-13 9z"/>{[['Tea', '4.20'], ['Pens', '7.05'], ['Rice', '2.90']].map(([name, price], index) => <g key={name}><text className="art-text art-small" x="58" y={38 + index * 26}>{name}</text><text className="art-text art-small" x="136" y={38 + index * 26} textAnchor="end">{price}</text></g>)}{['7', '8', '9', '4', '5', '6', '1', '2', '3'].map((key, index) => <Cap key={key} x={176 + index % 3 * 38} y={16 + Math.floor(index / 3) * 38} label={key} tone={key === '5' ? 'silk' : 'plain'}/>)}</>,
   shortcuts: <><Cap x={52} y={42} s={60} w={92} label="Ctrl" tone="lead"/><text className="art-text art-big" x="160" y="82" textAnchor="middle">+</text><Cap x={178} y={42} s={60} label="Z" tone="silk"/><path className="art-wave" d="M276 92 a24 24 0 1 0 -8 -34 M266 42 l1 17 17 -2"/></>,
 };
-export function GameArt({ id }: { id: GameRoute }) { return <svg className={`game-art art-${id}`} viewBox="0 0 320 144" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{scenes[id]}</svg>; }
+export function GameArt({ id }: { id: GameRoute }) {
+  const { theme } = useTheme(), picture = still(id, theme.group === 'dark');
+  if (picture) return <img className="game-art art-still" src={picture} alt="" width={800} height={360} loading="lazy" decoding="async"/>;
+  return <svg className={`game-art art-${id}`} viewBox="0 0 320 144" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{scenes[id]}</svg>;
+}

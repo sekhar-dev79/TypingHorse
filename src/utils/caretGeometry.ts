@@ -18,11 +18,22 @@ export function caretMotionDuration(smoothness: 'off' | 'normal' | 'medium' | 'h
   return { off: 0, normal: 70, medium: 130, high: 220 }[smoothness] ?? 0;
 }
 
-export function caretGeometry(container: Rect, target: Rect, scrollLeft: number, scrollTop: number, borderLeft: number, borderTop: number, fontSize: number, after: boolean) {
+/** Where an element lies in the text, whatever has been scrolled. A twist can turn or mirror the page, so then the layout is read and not the screen. */
+export function placeInText(container: HTMLElement, element: HTMLElement): Rect {
+  if (container.closest('[data-look]')) {
+    let left = 0, top = 0;
+    for (let at: HTMLElement | null = element; at && at !== container; at = at.offsetParent as HTMLElement | null) { left += at.offsetLeft; top += at.offsetTop; }
+    return { left, top, width: element.offsetWidth, height: element.offsetHeight };
+  }
+  const box = container.getBoundingClientRect(), own = element.getBoundingClientRect();
+  return { left: own.left - box.left - container.clientLeft + container.scrollLeft, top: own.top - box.top - container.clientTop + container.scrollTop, width: own.width, height: own.height };
+}
+
+export function caretGeometry(target: Rect, fontSize: number, after: boolean) {
   const height = Math.min(target.height, fontSize * 1.15);
   return {
-    x: target.left - container.left - borderLeft + scrollLeft + (after ? target.width : 0),
-    y: target.top - container.top - borderTop + scrollTop + (target.height - height) / 2,
+    x: target.left + (after ? target.width : 0),
+    y: target.top + (target.height - height) / 2,
     width: target.width || fontSize * .6,
     height,
   };

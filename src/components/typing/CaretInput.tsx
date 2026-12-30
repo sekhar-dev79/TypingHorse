@@ -19,10 +19,10 @@ export const CaretInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLI
   };
   useLayoutEffect(sync, [value]);
   const index = Math.min(selection.start, value.length);
-  return <div className="caret-input" data-typing-area style={{fontFamily: typingFont(settings.fontFamily)}}>
+  return <div className="caret-input" data-typing-area style={{fontFamily: typingFont(settings)}}>
     <div data-typing-content aria-hidden="true" className="caret-input-text" style={{transform:`translateX(${-scroll}px)`}}>{value.split('').map((char, index) => <span key={index} data-input-char={index} className={focused && index >= selection.start && index < selection.end ? 'input-selected' : undefined}>{char}</span>)}<span data-input-char={value.length}>{'\u00a0'}</span></div>
     {!value && !focused && <span className="caret-input-placeholder" aria-hidden="true">{props.placeholder}</span>}
-    <Caret targetSelector={`[data-input-char="${index}"]`} isActive={focused && !props.disabled && selection.start === selection.end} caretStyle={settings.caretStyle} caretSmoothness={settings.caretSmoothness} />
+    <Caret targetSelector={`[data-input-char="${index}"]`} isActive={focused && !props.disabled && selection.start === selection.end} caretStyle={settings.caretStyle === 'none' ? 'line' : settings.caretStyle} caretSmoothness={settings.caretSmoothness} />
     <input {...props} ref={native} placeholder="" className="caret-input-native" onFocus={event => { setFocused(true); sync(); props.onFocus?.(event); }} onBlur={event => {setFocused(false); props.onBlur?.(event);}} onScroll={event => {sync(); props.onScroll?.(event);}} onSelect={event => {sync(); props.onSelect?.(event);}} onChange={event => {sync(); props.onChange?.(event);}} />
   </div>;
 });
