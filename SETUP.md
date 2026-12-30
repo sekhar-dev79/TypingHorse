@@ -43,6 +43,12 @@ Passwords are managed and hashed by Supabase Auth, not stored in your app's prof
 4. Deploy. If you add or change environment variables later, redeploy: existing builds do not update automatically.
 5. Open the Vercel URL and repeat the signup, save, reload, sign-in, and two-account privacy checks above. Your production site uses the same database as your local app if you configure the same project values. Use a separate Supabase project for previews if you need separate test data.
 
+## 4. Visitors, faults and Google
+
+- **Visitors:** in the Vercel project, open **Analytics** and enable **Web Analytics**, then deploy once more. Visits show per page, so `/games/ride` counts the people who opened Wild Ride.
+- **Faults:** run `supabase/error-reports.sql` in the Supabase SQL editor. The last line of that file is the query that lists the reports. Without the table the app works as usual and sends nothing useful.
+- **Google:** add `typinghorse.com` at https://search.google.com/search-console, confirm it with the DNS record it gives you, and submit `https://www.typinghorse.com/sitemap.xml`.
+
 Vercel's free Hobby plan is for personal, non-commercial use. Its terms and usage limits can change.
 
 ## Free-plan limits and backups

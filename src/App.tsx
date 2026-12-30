@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NavigationProvider } from './app/navigation';
-import { dailyFromLocation, gameFromLocation, gameNames, gameRoutes, modeFromLocation, pageMeta, pathFor, type AppMode, type GameRoute } from './app/routes';
+import { detailFromLocation, gameFromLocation, gameNames, gameRoutes, modeFromLocation, pathFor, type AppMode, type GameRoute } from './app/routes';
+import { fullTitle, pageInfo, SITE } from './app/pages';
+import { Fallen } from './components/layout/Fallen';
 import { Footer, Header, PageLoader, useRail } from './components/layout/Layout';
 import { SettingsProvider, useSettings } from './core/settingsStore';
 import { AccountProvider } from './hooks/useAccount';
@@ -17,12 +19,13 @@ const ActivityPage = lazy(() => import('./components/account/ActivityPage'));
 const ProfilePage = lazy(() => import('./components/account/ProfilePage'));
 const SettingsPage = lazy(() => import('./components/settings/SettingsPanel').then(module => ({ default: module.SettingsPage })));
 const FindWindow = lazy(() => import('./components/layout/FindWindow').then(module => ({ default: module.FindWindow })));
+const GuidesPage = lazy(() => import('./components/guides/GuidesPage'));
 const LegalPage = lazy(() => import('./components/legal/LegalPages').then(module => ({ default: module.LegalPage })));
 
 export default function App() {
   const [mode, setMode] = useState<AppMode>(modeFromLocation);
   const [game, setGame] = useState<GameRoute | null>(gameFromLocation);
-  const [visit, setVisit] = useState(0), [daily, setDaily] = useState(dailyFromLocation);
+  const [visit, setVisit] = useState(0), [detail, setDetail] = useState(detailFromLocation), page = pageInfo(mode, game, detail);
   const [drill, setDrill] = useState<DrillFocus | null>(null);
   const current = useRef(mode), previous = useRef<AppMode>('today');
   const main = useRef<HTMLElement>(null);
@@ -30,7 +33,7 @@ export default function App() {
   const show = useCallback((next: AppMode, nextGame: GameRoute | null) => {
     if (next !== current.current) previous.current = current.current;
     current.current = next;
-    setMode(next); setGame(nextGame); setDaily(dailyFromLocation());
+    setMode(next); setGame(nextGame); setDetail(detailFromLocation());
     // Choosing the page you are already on starts it afresh.
     setVisit(value => value + 1);
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -52,6 +55,11 @@ export default function App() {
     if (window.location.pathname !== path) window.history.pushState({ mode: 'test' }, '', path);
     show('test', null);
   }, [show]);
+  const open = useCallback((to: string) => {
+    const path = import.meta.env.BASE_URL + to;
+    if (window.location.pathname !== path) window.history.pushState({}, '', path);
+    show(modeFromLocation(), gameFromLocation());
+  }, [show]);
   const leaveGame = useCallback(() => {
     if (window.location.pathname.includes('/games/') && window.history.state?.game) window.history.back();
     else navigate('games', true);
@@ -65,30 +73,30 @@ export default function App() {
     return () => { window.removeEventListener('popstate', restore); window.removeEventListener('hashchange', restore); };
   }, [show]);
   useEffect(() => {
-    const page = game ? { title: gameNames[game], description: pageMeta.games.description } : daily ? { title: 'Daily ride', description: 'One short text a day, the same for everyone. How fast can you ride it?' } : pageMeta[mode];
-    document.title = `${page.title} · TypingHorse`;
+    document.title = fullTitle(page);
     document.querySelector('meta[name="description"]')?.setAttribute('content', page.description);
-    document.querySelector('link[rel="canonical"]')?.setAttribute('href', `https://typinghorse.com${mode === 'today' ? '/' : pathFor(mode, game ?? (daily ? 'daily' : undefined))}`);
-  }, [mode, game, daily]);
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', SITE + page.path);
+  }, [page.path]);
 
-  const navigation = useMemo(() => ({ go: navigate, play: navigateGame, practise, daily: openDaily }), [navigate, navigateGame, practise, openDaily]);
+  const navigation = useMemo(() => ({ go: navigate, play: navigateGame, practise, daily: openDaily, open }), [navigate, navigateGame, practise, openDaily, open]);
   const typing = mode === 'test' || mode === 'practice' || game !== null;
 
   return <ThemeProvider><SettingsProvider><AccountProvider><NavigationProvider value={navigation}>
     <Shell mode={mode} typing={typing} onNavigate={navigate} onSkip={() => main.current?.focus()}>
       <div className="app-body">
         <main id="main" ref={main} tabIndex={-1} className="app-main" data-wide={typing || undefined}>
-          <Suspense fallback={<PageLoader page={game ? gameNames[game] : pageMeta[mode].title}/>}>
+          <Fallen visit={visit}><Suspense fallback={<PageLoader page={game ? gameNames[game] : page.title}/>}>
             {mode === 'today' && <TodayPage onNavigate={navigate} onGame={navigateGame} onPractise={practise}/>}
             {mode === 'learn' && <Learn key={visit} onNavigate={navigate}/>}
             {mode === 'practice' && <TypingPractice key={visit} focus={drill} onPractise={practise}/>}
-            {mode === 'test' && <TypingTest key={visit} daily={daily} onPractise={practise}/>}
+            {mode === 'test' && <TypingTest key={visit} detail={detail} onPractise={practise}/>}
             {mode === 'games' && <TypingGames activeGame={game} onGameSelect={navigateGame} onLibrary={leaveGame}/>}
+            {mode === 'guides' && <GuidesPage slug={detail}/>}
             {mode === 'activity' && <ActivityPage onProfile={() => navigate('profile')} onPractise={practise}/>}
             {mode === 'profile' && <ProfilePage onActivity={() => navigate('activity')} onLearn={() => navigate('learn')}/>}
             {mode === 'settings' && <SettingsPage onBack={() => navigate(previous.current)}/>}
             {(mode === 'privacy' || mode === 'terms' || mode === 'support') && <LegalPage page={mode} onNavigate={navigate}/>}
-          </Suspense>
+          </Suspense></Fallen>
         </main>
         <Footer/>
       </div>

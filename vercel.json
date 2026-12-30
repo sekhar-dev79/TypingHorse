@@ -10,7 +10,6 @@
       ]
     }
   ],
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/" }
-  ]
+  "trailingSlash": false,
+  "redirects": [{ "source": "/today", "destination": "/", "permanent": true }]
 }

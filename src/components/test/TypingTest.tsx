@@ -12,6 +12,8 @@ import { emptyOwnText, useOwnText } from '../typing/OwnText';
 import { OtherLength, PaceChoice, SetupGroup, TextChoices, TwistChoice, VocabularyChoice, type TextChoice } from '../typing/RunSetup';
 import { TypingWorkspace } from '../typing/TypingWorkspace';
 import { Segmented } from '../ui/Segmented';
+import { testLengthFor } from '../../app/pages';
+import { TestLinks } from '../guides/GuidesPage';
 import { FreeWriting } from './FreeWriting';
 
 const everyday = 'Everyday', work = 'At work', hard = 'Awkward on purpose';
@@ -54,11 +56,12 @@ const durations = [15, 30, 60, 120, 300], counts = [10, 25, 50, 100];
 const library = [...extracts.map(row => ({ source: row.source, words: row.text.split(' ') })), ...passages.map(row => ({ source: `${row.title}, a TypingHorse original`, words: row.text.split(' ') }))];
 const sizes: Record<Size, (count: number) => boolean> = { any: () => true, short: count => count < 32, medium: count => count >= 32 && count < 52, long: count => count >= 52 };
 
-export default function TypingTest({ onPractise, daily = false }: { onPractise: (focus: DrillFocus) => void; daily?: boolean }) {
+export default function TypingTest({ onPractise, detail = null }: { onPractise: (focus: DrillFocus) => void; /** The end of the address: the daily ride or a length. */ detail?: string | null }) {
+  const daily = detail === 'daily', asked = testLengthFor(detail);
   const { settings } = useSettings();
   const vocabulary = useVocabulary('th-vocabulary'), own = useOwnText();
-  const [kind, setKind] = useState<Kind>(() => daily ? 'daily' : readChoice<Kind>('th-testMode', kinds.map(row => row.value), 'time'));
-  const [duration, setDuration] = useState(() => readNumber('th-duration', 5, 3600, 60));
+  const [kind, setKind] = useState<Kind>(() => daily ? 'daily' : asked ? 'time' : readChoice<Kind>('th-testMode', kinds.map(row => row.value), 'time'));
+  const [duration, setDuration] = useState(() => asked?.seconds ?? readNumber('th-duration', 5, 3600, 60));
   const [wordCount, setWordCount] = useState(() => readNumber('th-wordCount', 1, 5000, 25));
   const [textType, setTextType] = useState<TextType>(() => readChoice('th-textType', texts.map(text => text.value), 'words'));
   const [size, setSize] = useState<Size>(() => readChoice<Size>('th-passageSize', ['any', 'short', 'medium', 'long'], 'any'));
@@ -93,8 +96,9 @@ export default function TypingTest({ onPractise, daily = false }: { onPractise: 
     : kind === 'passage' ? `a passage of ${reads.length} words` : kind === 'daily' ? `daily ride ${ride.number}` : kind === 'own' ? `${own.words} words of your own text` : 'a blank page';
   const plan = measured ? { textType, modeLabel: `${words} · ${length}${suffix}` }
     : kind === 'passage' ? { textType: 'passage', modeLabel: `Passage · ${size === 'any' ? 'any length' : size}` } : kind === 'daily' ? { textType: 'daily ride', modeLabel: `Daily ride · ${ride.day}` } : { textType: 'custom text', modeLabel: `Your text · ${own.words} words` };
+  const onAsked = asked !== null && kind === 'time' && duration === asked.seconds;
   const heading = kind === 'daily' ? <><h1>Daily ride {ride.number}</h1><p>One text a day, the same for everyone. Ride it as often as you like and beat your best.</p></>
-    : <><h1>Speed test</h1><p>{summary[0]!.toUpperCase() + summary.slice(1)}. See how fast you are, and what to work on next.</p></>;
+    : <><h1>{onAsked ? asked.title : 'Speed test'}</h1><p>{summary[0]!.toUpperCase() + summary.slice(1)}. See how fast you are, and what to work on next.</p></>;
   const setup = <>
     <div className="setup-group setup-kind"><p className="setup-label">Kind of test</p><Segmented label="Kind of test" value={kind} onChange={next => { setKind(next); if (next === 'own' && !own.text) own.edit(); }} options={kinds}/></div>
     {timed && <SetupGroup label="How long"><div className="length-row"><Segmented label="Time" value={duration} onChange={setDuration} options={durations.map(value => ({ value, label: value < 60 ? `${value}s` : `${value / 60}m`, title: lengthName(value) }))}/><OtherLength value={duration} usual={durations} unit="seconds" min={5} max={3600} onChange={setDuration}/></div></SetupGroup>}
@@ -111,5 +115,5 @@ export default function TypingTest({ onPractise, daily = false }: { onPractise: 
   if (kind === 'free') return <FreeWriting setup={setup} summary={summary}/>;
   return <><TypingWorkspace kind="test" onPractise={onPractise} heading={heading} summary={summary} setup={setup} onNewText={kind === 'passage' ? nextPassage : undefined}
     plan={{ testMode: timed ? 'time' : 'words', duration, wordCount: measured ? wordCount : reads.length, vocabulary: words, twists: inUse, language: measured && usesVocabulary(textType) ? vocabulary.language : 'en', source: kind === 'passage' ? chosen.source : kind === 'daily' ? ride.title : undefined, generate, ...plan,
-      resetKey: [kind, timed ? duration : '', kind === 'words' ? wordCount : '', measured ? textType : '', measured && usesVocabulary(textType) ? vocabulary.level + vocabulary.ready : '', kind === 'passage' ? chosen.source : '', kind === 'own' ? own.text : '', twistKey, plainLetters, britishSpelling].join('|') }}/>{own.editor}</>;
+      resetKey: [kind, timed ? duration : '', kind === 'words' ? wordCount : '', measured ? textType : '', measured && usesVocabulary(textType) ? vocabulary.level + vocabulary.ready : '', kind === 'passage' ? chosen.source : '', kind === 'own' ? own.text : '', twistKey, plainLetters, britishSpelling].join('|') }}/>{own.editor}{onAsked && <section className="test-about" aria-labelledby="about-test"><h2 id="about-test">About the {asked.title}</h2>{asked.about.map(text => <p key={text}>{text}</p>)}<h2>Other lengths</h2><TestLinks except={asked.slug}/></section>}</>;
 }

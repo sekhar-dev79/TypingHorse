@@ -58,7 +58,7 @@ Accounts use a username with no verified email, so a lost password cannot be res
 
 ## Deployment
 
-TypingHorse is a single-page app. `npm run build` writes it to `dist`, and `vercel.json` holds the rewrite rule that Vercel needs. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the Vercel project to switch on accounts.
+TypingHorse is a single-page app. `npm run build` writes it to `dist`, with one file for every address (`scripts/page-files.ts`), so each page has its own title, description and preview picture. The addresses and their texts are in `src/app/pages.ts`, the articles in `src/data/guides.ts`. The build also writes `sitemap.xml`, `robots.txt` and the page for wrong addresses. A new page has to be added there, or it is not found. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to the Vercel project to switch on accounts.
 
 ## Credits and licence
 

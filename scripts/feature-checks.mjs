@@ -2,13 +2,36 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 
 /** Pure modules checked here. verify.mjs turns them into JavaScript first. */
-export const featureFiles = ['lib/letters', 'lib/books', 'components/games/gameWords', 'components/games/rideRules', 'components/games/cometRules', 'components/games/bowRules', 'components/games/towerRules', 'components/games/flightRules', 'components/games/lanternRules'];
+export const featureFiles = ['app/routes', 'app/pages', 'data/guides', 'lib/faults', 'lib/letters', 'lib/books', 'components/games/gameWords', 'components/games/rideRules', 'components/games/cometRules', 'components/games/bowRules', 'components/games/towerRules', 'components/games/flightRules', 'components/games/lanternRules'];
 /** The same "random" numbers every time, so a failure can be looked at again. */
 function seeded(seed) { let state = seed; return () => { state = (state * 16807) % 2147483647; return state / 2147483647; }; }
 const day = 86_400_000;
 
 export async function verifyFeatures(load) {
-  await verifyReplay(load); await verifyMistakes(load); await verifySettings(load); await verifyOwnTheme(load); await verifyPractice(load); await verifyRide(load); await verifyComet(load); await verifyBow(load); await verifyTower(load); await verifyFlight(load); await verifyLake(load);
+  await verifyReplay(load); await verifyMistakes(load); await verifySettings(load); await verifyOwnTheme(load); await verifyPractice(load); await verifyRide(load); await verifyComet(load); await verifyBow(load); await verifyTower(load); await verifyFlight(load); await verifyLake(load); await verifyPages(load); await verifyFaults(load);
+}
+
+/** Every address has its own words for search engines, and every link in a guide leads somewhere. */
+async function verifyPages(load) {
+  const { everyPage, fullTitle, testLengths } = await load('app/pages'), { guides } = await load('data/guides'), { appModes, gameRoutes } = await load('app/routes');
+  const pages = everyPage(), paths = new Set(pages.map(page => page.path));
+  assert.equal(paths.size, pages.length); assert.equal(pages.length, appModes.length + gameRoutes.length + testLengths.length + 1 + guides.length);
+  assert.equal(new Set(pages.map(page => page.title)).size, pages.length); assert.equal(new Set(pages.map(page => page.description)).size, pages.length);
+  for (const page of pages) {
+    assert.ok(fullTitle(page).length <= 65 && page.description.length <= 160, `${page.path} is too long for a search result`);
+    await fs.access(`public/og/${page.image}.jpg`);
+  }
+  for (const guide of guides) assert.ok(paths.has(`/${guide.action.to}`), `${guide.slug} leads nowhere`);
+  assert.deepEqual(pages.filter(page => !page.found).map(page => page.path), ['/activity', '/profile', '/settings']);
+}
+
+async function verifyFaults(load) {
+  const { describeFault } = await load('lib/faults'), site = 'https://www.typinghorse.com';
+  const fault = (message, stack) => Object.assign(new Error(message), { stack });
+  const told = describeFault(fault('Cannot read "my private text" of undefined', `Error\n    at run (${site}/assets/index-a.js:1:20)\n    at x (${site}/games?code=secret#race=ABC:1:2)`), site);
+  assert.ok(told.message.startsWith('Error: Cannot read') && !/private/.test(told.message)); assert.ok(told.place.includes('/assets/index-a.js:1:20') && !/secret|race=/.test(told.place));
+  assert.equal(describeFault('text', site), null); assert.equal(describeFault(fault('x', 'at chrome-extension://abc/x.js'), site), null); assert.equal(describeFault(fault('x', 'at https://elsewhere.example/a.js'), site), null);
+  assert.ok(describeFault(fault('y'.repeat(900), `at ${site}/a.js`), site).message.length <= 300);
 }
 
 async function verifyOwnTheme(load) {
