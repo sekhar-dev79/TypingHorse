@@ -23,3 +23,15 @@ export function fingerIds(key:string):string[]{
 }
 export function fingerFor(key:string){if(key===' ')return 'Either thumb';const id=fingerIds(key)[0];return fingers.find(f=>f.id===id)?.name??'Keep your hands relaxed';}
 export const keyLabel=(key:string)=>key===' '?'Space':key==='ShiftLeft'?'Left Shift':key==='ShiftRight'?'Right Shift':key.length===1?key.toUpperCase():key;
+const keyRows=['`1234567890-=','qwertyuiop[]\\',"asdfghjkl;'",'zxcvbnm,./'];
+/** Tells a beginner in one or two sentences where a key is and how to reach it. */
+export function describeKey(key:string):string{
+ if(key===' ')return 'Space is the long key at the bottom. Tap it with the side of either thumb.';
+ const base=keyPosition(key),id=fingerIds(base)[0],finger=fingers.find(f=>f.id===id);
+ if(!finger)return 'Find this key on your keyboard and tap it.';
+ const hand=finger.name.toLowerCase();
+ if(finger.home===base)return `Your ${hand} rests here.${base==='f'||base==='j'?' Feel for the small bump.':''} Tap it lightly and stay put.`;
+ const row=keyRows.findIndex(keys=>keys.includes(base)),home=finger.home.toUpperCase();
+ const way=row===2?`just beside ${home}. Stretch your ${hand} sideways`:row===1?`on the row above ${home}. Reach up with your ${hand}`:row===0?`on the number row. Reach up two rows with your ${hand}`:`on the row below ${home}. Curl your ${hand} down`;
+ return `${keyLabel(base)} is ${way}, tap, and come back to ${home}.`;
+}

@@ -19,7 +19,7 @@ const download = (contents: string, name: string, type: string) => {
 };
 const PAGE_SIZE = 15;
 
-export default function ActivityPage({ onProfile }: { onProfile?: () => void }) {
+export default function ActivityPage({ onProfile }: { onProfile?: () => void; onPractise?: (focus: import('../../lib/focus').DrillFocus | null) => void }) {
   const { user, progress, loading, notice, pending, retrySync } = useAccount();
   const [kind, setKind] = useState('all'), [period, setPeriod] = useState('all'), [vocab, setVocab] = useState('all');
   const [format, setFormat] = useState('all'), [outcome, setOutcome] = useState('all'), [sort, setSort] = useState('newest');

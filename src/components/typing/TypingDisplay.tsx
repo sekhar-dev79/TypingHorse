@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Settings } from '../../core/settingsStore';
+import { typingFont, type Settings } from '../../core/settingsStore';
 import { playClickSound, playErrorSound } from '../../core/SoundEngine';
-import type { EngineState } from '../../core/TypingEngine';
+import { isShortcut, type EngineState } from '../../core/TypingEngine';
 import { Caret } from './Caret';
 import { Word } from './Word';
 import { typingScrollTarget } from '../../utils/caretGeometry';
@@ -11,12 +11,15 @@ interface TypingDisplayProps {
   processKey: (event: KeyboardEvent) => void;
   onQuickRestart: () => void;
   settings: Settings;
+  label?: string;
 }
 
-export function TypingDisplay({ state, processKey, onQuickRestart, settings }: TypingDisplayProps) {
+// Phone keyboards report Backspace only when there is something to delete.
+const SENTINEL = '\u200b';
+
+export function TypingDisplay({ state, processKey, onQuickRestart, settings, label = 'Type the text shown. Escape starts again.' }: TypingDisplayProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mobileRef = useRef<HTMLInputElement>(null);
-  const idleTimer = useRef<ReturnType<typeof setTimeout>>();
   const scrollTarget = useRef(0);
   const [windowStart, setWindowStart] = useState(0);
   const rebase = useRef<{ index: number; top: number; scroll: number } | null>(null);
@@ -24,12 +27,8 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings }: T
   const renderStart = state.isStarted ? Math.max(Math.min(windowStart, state.currentWordIndex), state.currentWordIndex - 120) : 0;
   const renderEnd = Math.min(state.words.length, Math.max(renderStart + 160, state.currentWordIndex + 80));
   const [isFocused, setIsFocused] = useState(true);
-  const activate = useCallback(() => {
-    setIsFocused(true);
-    clearTimeout(idleTimer.current);
-    idleTimer.current = setTimeout(() => setIsFocused(false), 15000);
-  }, []);
-  const deactivate = useCallback(() => { clearTimeout(idleTimer.current); setIsFocused(false); }, []);
+  const activate = useCallback(() => setIsFocused(true), []);
+  const deactivate = useCallback(() => setIsFocused(false), []);
   const focusTyping = useCallback(() => {
     const target = window.matchMedia('(pointer: coarse)').matches ? mobileRef.current : containerRef.current;
     target?.focus({ preventScroll: true });
@@ -46,42 +45,37 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings }: T
 
   const handleKeyDown = useCallback((event: KeyboardEvent) => {
     activate();
-    if (event.key === 'Escape' || (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey)) {
-      event.preventDefault();
-      onQuickRestart();
-      return;
-    }
-    if (event.key === 'Enter' && (state.isFinished || state.isFailed)) {
+    // Tab starts again during a run. Before one it moves the focus, as everywhere else on the web.
+    if (event.key === 'Escape' || (event.key === 'Tab' && state.isStarted && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey)) {
       event.preventDefault();
       onQuickRestart();
       return;
     }
     if (state.isFinished || state.isFailed || event.isComposing) return;
-    if (event.key !== 'Backspace' && (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey)) return;
-    if ((event.ctrlKey || event.metaKey) && event.key === 'v') {
-      event.preventDefault();
-      return;
-    }
-    if (event.key === ' ') event.preventDefault();
+    if (event.key !== 'Backspace' && (event.key.length !== 1 || isShortcut(event))) return;
+    // Space scrolls the page, and Firefox opens its search box on ' and /.
+    if (event.key === ' ' || event.key === "'" || event.key === '/' || event.key === 'Backspace') event.preventDefault();
 
     if (settings.soundOnClick && event.key.length === 1) {
       playClickSound(settings.soundVolume);
     }
     processKey(event);
-  }, [processKey, onQuickRestart, state.isFinished, state.isFailed, settings.soundOnClick, settings.soundVolume, activate]);
+  }, [processKey, onQuickRestart, state.isStarted, state.isFinished, state.isFailed, settings.soundOnClick, settings.soundVolume, activate]);
 
   useEffect(() => {
     const resumeFromKeyboard = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || (event.key === 'Tab' && event.shiftKey)) return;
+      if (event.defaultPrevented || event.isComposing || isShortcut(event) || (event.key === 'Tab' && (event.shiftKey || !state.isStarted))) return;
       const target = event.target as HTMLElement | null;
       if (containerRef.current?.contains(target) || target === mobileRef.current) return;
       // Typing never steals keys from menus, settings, links, or editable fields.
-      if (document.querySelector('[role="dialog"], [data-dropdown-open="true"], details[open]')) return;
+      if (document.querySelector('[role="dialog"], [data-dropdown-open="true"]')) return;
       if (event.key === 'Escape' || event.key === 'Tab') {
         if (target?.closest('input, textarea, select, a, summary, [contenteditable="true"], [role="combobox"], .app-header')) return;
         focusTyping(); handleKeyDown(event); return;
       }
-      if (target?.closest('input, textarea, select, button, a, summary, [contenteditable="true"], [role="combobox"]')) return;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="combobox"]')) return;
+      // A letter typed after choosing an option starts the run; Space and Enter still press the button.
+      if (target?.closest('button, a, summary') && (event.key === ' ' || event.key.length > 1)) return;
       focusTyping();
       handleKeyDown(event); // Preserve the first character used to resume.
     };
@@ -97,7 +91,7 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings }: T
       window.removeEventListener('pointerdown', outside);
       window.removeEventListener('blur', deactivate);
     };
-  }, [focusTyping, handleKeyDown, deactivate]);
+  }, [focusTyping, handleKeyDown, deactivate, state.isStarted]);
 
   useEffect(() => {
     if (settings.soundOnError && state.isStarted && !state.lastKeyCorrect) {
@@ -109,11 +103,9 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings }: T
     const el = containerRef.current;
     el?.focus({ preventScroll: true });
     activate();
-    return () => clearTimeout(idleTimer.current);
   }, [activate]);
 
-  const fontSizeRem = settings.fontSize * 1.05;
-  const lineHeightMultiplier = settings.lineHeight;
+
   updateViewport.current = () => {
     const container = containerRef.current;
     if (!container) return;
@@ -175,42 +167,28 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings }: T
     caretSelector = `[data-word-index="${state.currentWordIndex}"]`;
   }
 
+  const area = {
+    maxHeight: `calc(${settings.lineHeight * settings.visibleLines}em + 8px)`,
+    fontSize: `clamp(${Math.min(1.2, settings.fontSize)}rem, ${settings.fontSize * .72}rem + 1.1cqw, ${settings.fontSize * 1.18}rem)`,
+    lineHeight: settings.lineHeight,
+  };
   return (
-    <div className="relative w-full max-w-5xl mx-auto group">
+    <div className="typing-frame" data-paused={settings.focusHint && !isFocused && !state.isFinished && !state.isFailed}>
       {settings.focusHint && !isFocused && !state.isFinished && !state.isFailed && (
-        <div 
-          className="focus-overlay absolute inset-0 z-10 flex items-center justify-center bg-(--th-background)/30 backdrop-blur-[2px] cursor-pointer rounded-xl animate-fade-in"
-          onClick={focusTyping}
-        >
-          <span className="text-xs font-medium text-(--th-text-primary) bg-(--th-surface) px-4 py-3 rounded-lg border border-(--th-divider)">
-            Type any key or click to focus
-          </span>
-        </div>
+        <button type="button" tabIndex={-1} className="focus-overlay" onClick={focusTyping}><span>Click here or press any key to type</span></button>
       )}
-
-      <input ref={mobileRef} className="mobile-typing-input" aria-label="Mobile typing input" onFocus={activate} onBlur={deactivate} placeholder="Tap here to type on mobile" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-        onKeyDown={e => { if (e.key === 'Backspace' || e.key === 'Escape' || e.key === 'Tab') handleKeyDown(e.nativeEvent); }}
-        onChange={e => { activate(); for (const key of e.target.value) processKey(new KeyboardEvent('keydown', { key })); e.target.value = ''; }} />
-      <div
-        ref={containerRef}
-        tabIndex={0}
-        role="textbox"
-        aria-label="Typing test. Type the displayed words. Escape or Tab restarts."
-        aria-multiline="true"
-        onKeyDown={e => handleKeyDown(e.nativeEvent)}
-        onFocus={activate}
-        onClick={activate}
-        onBlur={deactivate}
-        className="relative outline-none cursor-text select-none overflow-hidden transition-opacity duration-300 py-1"
-        style={{
-          maxHeight: `calc(${lineHeightMultiplier * settings.visibleLines}em + 8px)`,
-          overflowAnchor: 'none',
-          fontSize: `${fontSizeRem}rem`,
-          lineHeight: lineHeightMultiplier,
-          opacity: isFocused ? 1 : 0.4,
-        }}
-        data-typing-area
-      >
+      <input ref={mobileRef} className="mobile-typing-input" aria-label="Type here" onFocus={activate} onBlur={deactivate} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" defaultValue={SENTINEL}
+        onKeyDown={event => { if (event.key === 'Backspace' || event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); handleKeyDown(event.nativeEvent); } }}
+        onInput={event => {
+          activate();
+          const input = event.currentTarget, value = input.value;
+          input.value = SENTINEL;
+          if (!value.includes(SENTINEL) && !value) processKey(new KeyboardEvent('keydown', { key: 'Backspace' }));
+          else for (const key of value.replace(SENTINEL, '')) processKey(new KeyboardEvent('keydown', { key }));
+        }} />
+      <div ref={containerRef} tabIndex={0} role="textbox" aria-label={label} aria-multiline="true" className="typing-area" style={area}
+        onKeyDown={event => handleKeyDown(event.nativeEvent)} onFocus={activate} onClick={focusTyping} onBlur={deactivate}
+        data-typing-area data-blind={settings.blindMode || undefined} data-fade={settings.flipTestColors || undefined} data-highlight={settings.highlightWord || undefined}>
         <Caret key={state.revision}
           targetSelector={caretSelector}
           isActive={isFocused && !state.isFinished && !state.isFailed}
@@ -218,24 +196,11 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings }: T
           caretStyle={settings.caretStyle}
           caretSmoothness={settings.caretSmoothness}
         />
-        
-        <div
-          data-typing-content
-          className="font-mono tracking-[0.02em]"
-          style={{ paddingBottom: `${lineHeightMultiplier * Math.max(0, settings.visibleLines - 2)}em`, fontFamily: settings.fontFamily === "mono" ? "'JetBrains Mono', monospace" : "Inter, system-ui, sans-serif" }}
-        >
-          {state.words.slice(renderStart, renderEnd).map((word, offset) => { const i = renderStart + offset; return (
-            <span key={i} className={`inline-block ${settings.highlightWord && i === state.currentWordIndex ? "active-word-highlight" : ""}`}>
-              <Word
-                word={word} wordIndex={i}
-                isActive={i === state.currentWordIndex}
-                activeCharIndex={i === state.currentWordIndex ? state.currentCharIndex : -1}
-                blindMode={settings.blindMode} flipColors={settings.flipTestColors}
-                indicateTypos={settings.indicateTypos}
-              />
-              {i < state.words.length - 1 && (
-                <span className="inline-block opacity-0" style={{ width: '0.6em' }}>_</span>
-              )}
+        <div data-typing-content className="typing-content" style={{ paddingBottom: `${settings.lineHeight * Math.max(0, settings.visibleLines - 2)}em`, fontFamily: typingFont(settings.fontFamily) }}>
+          {state.words.slice(renderStart, renderEnd).map((word, offset) => { const index = renderStart + offset; return (
+            <span key={index} className="word-slot">
+              <Word word={word} wordIndex={index} current={index === state.currentWordIndex} indicateTypos={settings.indicateTypos}/>
+              {index < state.words.length - 1 && <span className="gap"> </span>}
             </span>
           ); })}
         </div>

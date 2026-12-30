@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState, type InputHTMLAttributes } from 'react';
-import { useSettings } from '../../core/settingsStore';
+import { typingFont, useSettings } from '../../core/settingsStore';
 import { Caret } from './Caret';
 
 export const CaretInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function CaretInput(props, ref) {
@@ -19,7 +19,7 @@ export const CaretInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLI
   };
   useLayoutEffect(sync, [value]);
   const index = Math.min(selection.start, value.length);
-  return <div className="caret-input" data-typing-area style={{fontFamily: settings.fontFamily === 'mono' ? "'JetBrains Mono', monospace" : 'Inter, sans-serif'}}>
+  return <div className="caret-input" data-typing-area style={{fontFamily: typingFont(settings.fontFamily)}}>
     <div data-typing-content aria-hidden="true" className="caret-input-text" style={{transform:`translateX(${-scroll}px)`}}>{value.split('').map((char, index) => <span key={index} data-input-char={index} className={focused && index >= selection.start && index < selection.end ? 'input-selected' : undefined}>{char}</span>)}<span data-input-char={value.length}>{'\u00a0'}</span></div>
     {!value && !focused && <span className="caret-input-placeholder" aria-hidden="true">{props.placeholder}</span>}
     <Caret targetSelector={`[data-input-char="${index}"]`} isActive={focused && !props.disabled && selection.start === selection.end} caretStyle={settings.caretStyle} caretSmoothness={settings.caretSmoothness} />

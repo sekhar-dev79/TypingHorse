@@ -10,6 +10,10 @@
     "test": "node scripts/verify.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-mono": "^6.0.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
+    "@fontsource-variable/hepta-slab": "^6.0.1",
+    "@fontsource/courier-prime": "^6.0.0",
     "@supabase/supabase-js": "^2.118.0",
     "html-to-image": "^1.11.13",
     "lucide-react": "^0.468.0",

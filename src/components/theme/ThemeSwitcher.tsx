@@ -1,140 +1,35 @@
-import { Check, Moon, Palette, Sun } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Check, Palette } from 'lucide-react';
+import { useState } from 'react';
 import { useTheme } from '../../hooks/useTheme';
-import { darkThemes, lightThemes, themes } from '../../themes/themes';
+import { inkOn, themeFamilies, themeKeys, themes, type Theme } from '../../themes/themes';
+import { Dialog } from '../ui/Dialog';
 
 export function ThemeSwitcher() {
-  const { themeName, setTheme } = useTheme();
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  // Close on outside click
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setIsOpen(false); triggerRef.current?.focus(); } };
-    const another = (event: Event) => { if ((event as CustomEvent).detail !== 'theme-palette') setIsOpen(false); };
-    if (isOpen) {
-      document.addEventListener('keydown', escape);
-      document.addEventListener('mousedown', handleClick);
-      document.addEventListener('typinghorse-select-open', another);
-      return () => { document.removeEventListener('mousedown', handleClick); document.removeEventListener('keydown', escape); document.removeEventListener('typinghorse-select-open', another); };
-    }
-  }, [isOpen]);
-
-  const currentTheme = themes[themeName];
-
-  return (
-    <div className="theme-switcher-root" ref={dropdownRef} data-dropdown-open={isOpen}>
-      {/* ─── Trigger Button (Matches Settings Panel) ─── */}
-      <button
-        ref={triggerRef}
-        onClick={() => { if (!isOpen) document.dispatchEvent(new CustomEvent('typinghorse-select-open', {detail:'theme-palette'})); setIsOpen(!isOpen); }}
-        className="theme-trigger"
-        title="Theme Palette"
-        aria-label="Choose theme"
-        aria-expanded={isOpen}
-        aria-haspopup="dialog"
-      >
-        <Palette size={17} />
-        <span>
-          {currentTheme?.label ?? 'Theme'}
-        </span>
-      </button>
-
-      {/* ─── Popover Palette ─── */}
-      {isOpen && (
-        <div
-          className="theme-popover"
-          role="dialog"
-          aria-label="Choose a theme"
-        >
-          <div className="theme-popover-header">
-             <h3>Choose theme</h3>
-             <span>{darkThemes.length + lightThemes.length} themes</span>
-          </div>
-          
-          {/* Scrollable Grid Area */}
-          <div className="theme-popover-content">
-            
-            {/* Dark Themes */}
-            <div className="theme-group">
-              <div className="theme-group-heading">
-                <Moon size={14} />
-                <h4>Dark themes</h4>
-                <span />
-              </div>
-              <div className="theme-options-grid">
-                {darkThemes.map((key) => (
-                  <ThemeOption
-                    key={key}
-                    theme={themes[key]!}
-                    isActive={key === themeName}
-                    onClick={() => { setTheme(key); setIsOpen(false); }}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {/* Light Themes */}
-            <div className="theme-group">
-              <div className="theme-group-heading">
-                <Sun size={14} />
-                <h4>Light themes</h4>
-                <span />
-              </div>
-              <div className="theme-options-grid">
-                {lightThemes.map((key) => (
-                  <ThemeOption
-                    key={key}
-                    theme={themes[key]!}
-                    isActive={key === themeName}
-                    onClick={() => { setTheme(key); setIsOpen(false); }}
-                  />
-                ))}
-              </div>
-            </div>
-
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  const { theme } = useTheme();
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className="rail-control" aria-haspopup="dialog" aria-label={`Theme: ${theme.label}`} onClick={() => setOpen(true)}><Palette/><span>Theme</span></button>
+    {open && <Dialog wide title="Choose a theme" description="Each one comes from something people type on, or read what they typed on." onClose={() => setOpen(false)}><ThemeGallery/></Dialog>}
+  </>;
 }
 
-// ─── Theme Option Component ──────────────────────────────────────────────
+/** Picking a theme applies it at once and leaves the gallery open, so themes can be compared. */
+export function ThemeGallery() {
+  const { themeName, setTheme, followsDevice, followDevice } = useTheme();
+  return <>
+    <label className="theme-device"><span><strong>Match my device</strong><small className="quiet"> Home Row by day, Night Shift in dark mode.</small></span><input type="checkbox" checked={followsDevice} onChange={event => event.target.checked ? followDevice() : setTheme(themeName)}/></label>
+    {themeFamilies.map(family => <section className="theme-family" key={family.id}><h3>{family.label}</h3><div className="theme-grid">
+      {themeKeys.filter(key => themes[key]!.family === family.id).map(key => <ThemeTile key={key} theme={themes[key]!} active={key === themeName} onPick={() => setTheme(key)}/>)}
+    </div></section>)}
+  </>;
+}
 
-function ThemeOption({
-  theme,
-  isActive,
-  onClick,
-}: {
-  theme: { label: string; accent: string; background: string; surface: string; textPrimary: string };
-  isActive: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      aria-pressed={isActive}
-      className="theme-option"
-    >
-      {/* Geometric Color Swatch */}
-      <div className="theme-swatch" aria-hidden="true" style={{ borderColor: 'var(--th-divider)' }}>
-        <div style={{ backgroundColor: theme.background }} />
-        <div>
-          <span style={{ backgroundColor: theme.surface }} />
-          <span style={{ backgroundColor: theme.accent }} />
-        </div>
-      </div>
-
-      {/* Label */}
-      <span className="theme-option-label">{theme.label}</span>
-      {isActive && <Check size={15} className="theme-option-check" aria-label="Selected" />}
-    </button>
-  );
+function ThemeTile({ theme, active, onPick }: { theme: Theme; active: boolean; onPick: () => void }) {
+  const cap = (top: string, ink: string) => ({ background: top, color: ink, boxShadow: `0 3px 0 color-mix(in srgb, ${top} 65%, #000)` });
+  return <button type="button" className="theme-tile" aria-pressed={active} onClick={onPick}>
+    <span className="theme-swatch" aria-hidden="true" style={{ background: theme.background, borderColor: theme.rail }}>
+      <i style={cap(theme.cardBg, theme.textPrimary)}>f</i><i style={cap(theme.accent, inkOn(theme.accent, theme))}>g</i><i style={cap(theme.silk, inkOn(theme.silk, theme))}>h</i>
+    </span>
+    <span><strong>{theme.label}{active && <Check size={17} aria-hidden="true"/>}</strong><small>{theme.note}</small></span>
+  </button>;
 }

@@ -9,7 +9,7 @@ import { verifyRaceRooms } from './race-room-checks.mjs';
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'typinghorse-check-'));
 try {
   await fs.writeFile(path.join(temporary, 'package.json'), '{"type":"module"}');
-  for (const file of ['core/TypingEngine', 'utils/calculations', 'utils/consistency', 'themes/themes', 'utils/wordGenerator', 'data/words', 'utils/caretGeometry', 'components/games/skillRounds', 'components/games/trainingRounds', 'components/games/journeyRules', 'components/games/raceRules', 'components/games/raceRoom', 'lib/sessionData', 'lib/activity', 'lib/learningGoals', 'lib/skillInsights', 'data/curriculum', 'data/academy', 'data/masteryLessons', 'utils/fingerGuide']) {
+  for (const file of ['core/TypingEngine', 'utils/calculations', 'utils/consistency', 'themes/themes', 'utils/wordGenerator', 'data/words', 'utils/caretGeometry', 'components/games/skillRounds', 'components/games/trainingRounds', 'components/games/journeyRules', 'components/games/raceRules', 'components/games/raceRoom', 'lib/sessionData', 'lib/activity', 'lib/learningGoals', 'lib/skillInsights', 'data/curriculum', 'data/academy', 'data/masteryLessons', 'data/passages', 'data/course', 'utils/fingerGuide', 'lib/gaits', 'lib/coach', 'lib/review', 'lib/focus', 'lib/guestStore', 'lib/records', 'lib/plan']) {
     const source = await fs.readFile(`src/${file}.ts`, 'utf8');
     const output = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText.replace(/from ["'](\.[^"']+)["']/g, 'from "$1.js"');
     await fs.mkdir(path.dirname(path.join(temporary, `${file}.js`)), { recursive: true });
@@ -141,6 +141,42 @@ try {
   assert.equal(continuous.getState().currentWordIndex, 400, 'timed typing crosses generated batches without resetting progress');
   assert.equal(continuous.getState().isFinished, false, 'timed typing never ends just because a batch runs out');
   assert.ok(continuous.getState().words.length < 1000, 'a long practice allocates only its nearby words');
+  const typed = (text, keys, config = {}, gap = 200) => {
+    const run = new TypingEngine(0, 2, config);
+    run.loadText(text);
+    for (const input of keys) { now += gap; run.processKey(typeof input === 'string' ? key(input) : input); }
+    return run;
+  };
+  const retyped = typed('abcd ef', ['a', 'Backspace', 'a', 'Backspace', 'a']).getState();
+  assert.equal(retyped.correctChars, 1, 'retyping a letter cannot raise the speed');
+  assert.equal(retyped.accuracy, 100, 'accuracy counts every key press');
+  const skipped = typed('hello world again', ['h', ' ', 'w', ' ', 'a', ' ']).getState();
+  assert.equal(skipped.isFinished, true);
+  assert.equal(skipped.accuracy, 50, 'leaving words early costs accuracy');
+  assert.equal(skipped.correctChars, 3, 'an early space earns nothing');
+  assert.equal(skipped.missedChars, 12);
+  const deleted = typed('hello world', ['h', 'e', 'x', key('Backspace', { ctrlKey: true })]).getState();
+  assert.equal(deleted.currentCharIndex, 0, 'Ctrl+Backspace clears the whole word');
+  assert.equal(deleted.correctChars, 0);
+  assert.equal(typed('hello', ['h', key('Backspace', { altKey: true })]).getState().currentCharIndex, 0, 'Option+Backspace clears the word on a Mac');
+  assert.equal(typed('ab cd', ['a', 'b', ' ', 'Backspace']).getState().currentWordIndex, 1, 'finished words stay finished by default');
+  const reopened = typed('ab cd', ['a', ' ', 'Backspace', 'b'], { freedomMode: true }).getState();
+  assert.equal(reopened.currentWordIndex, 0, 'a finished word can be reopened when allowed');
+  assert.equal(reopened.correctChars, 2);
+  assert.equal(reopened.missedChars, 0, 'a letter typed after going back is no longer missed');
+  assert.equal(typed('ab', [' ']).getState().isStarted, false, 'Space does not start the clock');
+  assert.equal(typed('ab', ['a', 'Backspace', 'Backspace', 'Backspace']).getState().backspaceCount, 1, 'Backspace with nothing to delete is not counted');
+  assert.deepEqual(typed('a b', ['a', 'x', 'Backspace', ' ']).getState().keyStats.find(row => row.key === ' '), { key: ' ', attempts: 2, errors: 1 }, 'Space is tracked like any other key');
+  assert.equal(typed('ab cd', ['a', ' ', 'b'], { stopOnError: 'letter' }).getState().currentCharIndex, 2, 'Space cannot skip letters when each letter must be right');
+  assert.equal(typed("it's", ['i', 't', '\u2019', 's']).getState().accuracy, 100, 'curly quotes from phone keyboards are accepted');
+  assert.equal(typed('a@', ['a', key('@', { ctrlKey: true, altKey: true, getModifierState: name => name === 'AltGraph' })]).getState().isFinished, true, 'AltGr symbols are typed, not treated as shortcuts');
+  assert.equal(typed('ab cd', ['a', ' '], { difficulty: 'master' }).getState().isFailed, true);
+  const rhythm = new TypingEngine(0, 2);
+  rhythm.loadText('the then that');
+  for (const character of 'the then that') { now += character === 'h' ? 500 : 100; rhythm.processKey(key(character)); }
+  assert.deepEqual(rhythm.getState().slowPairs, [{ pair: 'th', ms: 500, count: 3 }], 'slow movements are found from the rhythm');
+  assert.equal(rhythm.getState().typicalGapMs, 100);
+  assert.deepEqual(typed('ab', ['s', 'Backspace', 'a', 'b']).getState().confusions, [{ expected: 'a', typed: 's', count: 1 }]);
   const { activityRow, compareGroup, dailyActivity, streaks, durationLabel, csvCell, mean } = await import(pathToFileURL(path.join(temporary, 'lib/activity.js')));
   const session = (id, data = {}, kind = 'test', mode = 'English 1k · 10 words', date = '2026-10-27T12:00:00') => activityRow({ id: String(id), kind, mode, occurred_at: date, data });
   assert.equal(session(1).format, '10 words');
@@ -186,6 +222,89 @@ try {
   assert.ok(curriculum.filter(l=>l.stage===0).every(l=>l.question && l.answers.length===3));
   assert.equal(curriculum.find(l=>l.title==='Meet F').text.includes(' '),false,'no space before Spacebar instruction');
   assert.ok(curriculum.filter(l=>l.stage<9).every(l=>l.speed===0),'no speed pressure before accuracy mastery');
+  const load = file => import(pathToFileURL(path.join(temporary, `${file}.js`)));
+  // Saved progress points at lessons by position, so the list may only grow at the end.
+  assert.equal(curriculum.length, 214);
+  assert.equal(curriculum[42].title, 'Meet F');
+  assert.equal(curriculum[136].duration, 60);
+  assert.equal(curriculum[158].title, 'Every key in the row');
+  const { coreLessons, isCore, nextLesson, stageLessons } = await load('data/curriculum');
+  const { lessonSteps, courseKeys, courseParts, knownKeys, newKey, placedStage, accuracyFor } = await load('data/course');
+  assert.equal(coreLessons.length, 122, 'the path is the short course, without extra practice');
+  assert.equal(nextLesson([]), 36);
+  assert.equal(nextLesson([], 4), 106, 'someone who placed out starts at the first later lesson');
+  assert.equal(canOpenLesson(60, [], 4), true, 'skipped lessons stay available');
+  assert.equal(canOpenLesson(158, []), false);
+  assert.equal(canOpenLesson(158, stageLessons(1, true)), true, 'extra practice opens with its finished stage');
+  assert.equal(isCore(158), false);
+  assert.equal(new Set(courseKeys).size, 31, 'every letter, Space and four marks are introduced once');
+  assert.equal(knownKeys([42, 43]), 'fj');
+  assert.equal(placedStage([{ data: { placementStage: 4, passed: true } }, { data: { placementStage: 7, passed: false } }]), 4);
+  assert.deepEqual(courseParts.flatMap(part => part.stages), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  for (const index of coreLessons) {
+    const lesson = curriculum[index], steps = lessonSteps(lesson);
+    if (lesson.question) { assert.equal(steps.length, 0); continue; }
+    assert.ok(steps.length >= 1 && steps.at(-1).guided === false, `${lesson.title} ends without the keyboard picture`);
+    for (const step of steps) if (step.id !== 'meet') {
+      assert.ok(step.text.trim().length >= 4 && !step.text.includes('  '), `${lesson.title} has text to type`);
+      if (lesson.allowed) assert.ok([...step.text].every(key => lesson.allowed.includes(key)), `${lesson.title} only uses introduced keys`);
+      if (newKey(lesson)) assert.ok(step.text.includes(newKey(lesson)), `${lesson.title} uses its key`);
+    }
+  }
+  assert.equal(accuracyFor(curriculum[42], 99), 90, 'early lessons forgive a slip');
+  assert.equal(accuracyFor(curriculum[136], 100), 99, 'perfection is never required');
+
+  const { passages } = await load('data/passages');
+  assert.ok(passages.length >= 18 && passages.every(passage => /^[\x20-\x7e]+$/.test(passage.text)), 'passages can be typed on any keyboard');
+  const { gaitFor, nextGait } = await load('lib/gaits');
+  assert.deepEqual([0, 24, 25, 44, 45, 69, 70, 200].map(wpm => gaitFor(wpm).id), ['walk', 'walk', 'trot', 'trot', 'canter', 'canter', 'gallop', 'gallop']);
+  assert.deepEqual([nextGait(20).gait.id, nextGait(20).missing, nextGait(90)], ['trot', 5, null]);
+  const { explainMistake, adviseRun } = await load('lib/coach');
+  assert.equal(explainMistake('d', 'k').kind, 'other-hand');
+  assert.equal(explainMistake('r', 't').title, 'One key too far right');
+  assert.equal(explainMistake('w', 'x').kind, 'row');
+  assert.equal(explainMistake('H', 'h').kind, 'shift');
+  assert.equal(explainMistake('a', ' ').kind, 'early-space');
+  assert.equal(explainMistake(' ', 'a').kind, 'missed-space');
+  const run = { accuracy: 96, consistency: 80, wpm: 50, typicalGapMs: 100, confusions: [], slowPairs: [], keyStats: [] };
+  assert.deepEqual(adviseRun({ ...run, slowPairs: [{ pair: 'br', ms: 300, count: 4 }] })[0].pairs, ['br']);
+  assert.ok(adviseRun({ ...run, accuracy: 80 })[0].title.startsWith('Ease off'));
+  assert.equal(adviseRun(run).length, 1, 'a clean run still gets one suggestion');
+
+  const lessonRun = (index, day, extra = {}) => ({ id: `${index}-${day}`, kind: 'lesson', mode: 'Lesson', occurred_at: `2026-10-${String(day).padStart(2, '0')}T12:00:00Z`, data: { lessonIndex: index, passed: true, outcome: 'completed', ...extra } });
+  const { lessonMemory, dueReviews } = await load('lib/review');
+  const at = day => Date.parse(`2026-10-${String(day).padStart(2, '0')}T13:00:00Z`);
+  assert.equal(dueReviews([lessonRun(42, 1)], at(1)).length, 0);
+  assert.equal(dueReviews([lessonRun(42, 1)], at(2)).length, 1, 'a new lesson comes back after a day');
+  assert.equal(dueReviews([lessonRun(42, 1), lessonRun(42, 2, { review: true })], at(4)).length, 0, 'each clean review waits longer');
+  assert.equal(lessonMemory([lessonRun(42, 1), lessonRun(42, 1)])[0].passes, 1, 'repeating at once is not remembering');
+  assert.equal(dueReviews([lessonRun(42, 1), lessonRun(42, 2, { review: true, passed: false })], at(2)).length, 1, 'a failed review stays due');
+
+  const { drillFocus, hasFocus } = await load('lib/focus');
+  const typing = (day, extra) => ({ id: `t${day}`, kind: 'test', mode: 'Simple English · 60s', occurred_at: `2026-10-${String(day).padStart(2, '0')}T12:00:00Z`, data: { wpm: 40, accuracy: 95, elapsedMs: 60000, outcome: 'completed', configuration: { testMode: 'time', duration: 60 }, ...extra } });
+  assert.equal(hasFocus(drillFocus([])), false);
+  assert.ok(drillFocus([typing(1, { keyStats: [{ key: 'q', attempts: 20, errors: 8 }, { key: 'e', attempts: 60, errors: 0 }] })]).keys.includes('q'));
+  const { generateByType: make, generateSmart, cleanCustomText } = await load('utils/wordGenerator');
+  const smart = generateSmart(400, ['quick', 'quiet', 'table', 'house', 'light', 'street', 'garden', 'window'], { keys: ['q'], pairs: [] });
+  assert.equal(smart.length, 400);
+  assert.ok(smart.filter(word => word.includes('q')).length > 130, 'smart drills lean towards weak keys');
+  for (const type of ['words', 'sentences', 'punctuation', 'numbers', 'alphanumeric', 'code', 'smart']) {
+    const text = make(type, 80, ['one', 'two', 'three', 'four', 'five', 'six']);
+    assert.ok(type === 'sentences' ? text.length >= 80 && /[.!?"]$/.test(text.at(-1)) : text.length === 80, `${type} fills the requested length, and sentences are finished`);
+    assert.ok(text.every(word => /^[\x21-\x7e]+$/.test(word)), `${type} can be typed on any keyboard`);
+  }
+  assert.equal(cleanCustomText('  It\u2019s\n\n a \u201ctest\u201d \u2013 yes  '), 'It\'s a "test" - yes');
+
+  const { runsFor, bestFor } = await load('lib/records');
+  const configuration = { testMode: 'time', duration: 60 };
+  assert.equal(bestFor([typing(1), typing(2, { wpm: 52 }), typing(3, { wpm: 90, outcome: 'failed' })], 'test', 'Simple English · 60s', configuration), 52, 'stopped runs are not records');
+  assert.equal(runsFor([typing(2), typing(1)], 'test', 'Simple English · 60s', configuration)[0].id, 't1');
+  const { dayPlan } = await load('lib/plan');
+  const fresh = dayPlan([], [], new Date('2026-10-05T10:00:00'));
+  assert.deepEqual(fresh.steps.map(step => step.id), ['warmup', 'lesson', 'game']);
+  assert.equal(fresh.steps[1].lesson, 36);
+  assert.equal(dayPlan([typing(4, { wpm: 60 })], [], new Date('2026-10-05T10:00:00')).steps[1].id, 'test', 'quick typists are not sent to lesson one');
+  assert.equal(dayPlan([lessonRun(42, 1)], [36, 37, 38, 39, 40, 41, 42], new Date('2026-10-05T10:00:00')).steps[1].review, true, 'due reviews come before new lessons');
   const { readGoals } = await import(pathToFileURL(path.join(temporary, 'lib/learningGoals.js')));
   assert.equal(readGoals(null).accuracy, 97);
   assert.deepEqual(readGoals({focus:'invalid', wpm:1000, accuracy:1, minutes:-5}), {focus:'balanced', wpm:200, accuracy:95, minutes:3, keyboard:true});
@@ -218,14 +337,27 @@ try {
   assert.deepEqual(generateByType('words', 3, ['precision']), ['precision', 'precision', 'precision']);
   const tokens = new Map();
   globalThis.document = { documentElement: { style: { setProperty: (key, value) => tokens.set(key, value) }, dataset: {} } };
-  const { themes, applyTheme } = await import(pathToFileURL(path.join(temporary, 'themes/themes.js')));
+  const { themes, applyTheme, contrast, inkOn, resolveSavedTheme, defaultTheme, themeFamilies } = await import(pathToFileURL(path.join(temporary, 'themes/themes.js')));
   for (const theme of Object.values(themes)) {
     applyTheme(theme);
     assert.equal(tokens.get('--th-background'), theme.background);
     assert.equal(tokens.get('--th-surface-hover'), theme.surfaceHover);
     assert.equal(tokens.get('--th-caret'), theme.caret);
     assert.equal(document.documentElement.style.colorScheme, theme.group);
+    const readable = [
+      ['text on the sheet', theme.textPrimary, theme.cardBg, 7], ['text on the page', theme.textPrimary, theme.background, 7],
+      ['secondary text', theme.textSecondary, theme.background, 4.5], ['muted text', theme.textMuted, theme.background, 4.5], ['muted text on the sheet', theme.textMuted, theme.cardBg, 4.5],
+      ['muted text on a control', theme.textMuted, theme.surface, 4.5], ['typed text', theme.correct, theme.cardBg, 4.5], ['mistakes', theme.incorrect, theme.cardBg, 4.5],
+      ['button text', inkOn(theme.accent, theme), theme.accent, 4.5], ['silk text', inkOn(theme.silk, theme), theme.silk, 4.5], ['ink on the next-key tint', theme.textPrimary, theme.silkSoft, 4.5],
+      ['mistake text', inkOn(theme.incorrect, theme), theme.incorrect, 4.5], ['rail text', theme.railInk, theme.rail, 4.5], ['accent text', theme.accent, theme.cardBg, 4.5], ['accent on the page', theme.accent, theme.background, 4.5],
+    ];
+    for (const [part, ink, surface, minimum] of readable) assert.ok(contrast(ink, surface) >= minimum, `${theme.label}: ${part} is ${contrast(ink, surface).toFixed(2)}:1, needs ${minimum}:1`);
+    assert.ok(themeFamilies.some(family => family.id === theme.family));
   }
+  assert.equal(resolveSavedTheme('gruvboxDark'), 'nightShift', 'retired dark themes keep their brightness');
+  assert.equal(resolveSavedTheme('quartzLight'), 'homeRow', 'retired light themes keep their brightness');
+  assert.equal(resolveSavedTheme(null), null, 'no choice follows the device');
+  assert.ok(themes[defaultTheme(true)].group === 'dark' && themes[defaultTheme(false)].group === 'light');
   console.log(`Passed: caret smoothing and row scrolling, game challenges, adventure progression, race scoring and multiplayer queues, session data, engine behavior, vocabulary, and all ${Object.keys(themes).length} theme mappings.`);
 } finally {
   await fs.rm(temporary, { recursive: true, force: true });
