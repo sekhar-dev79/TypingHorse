@@ -88,7 +88,7 @@ function Dashboard({ onNavigate, onGame, onPractise }: Props) {
       </li>)}</ol>
       <aside className="sheet today-goal">
         <h2>Today</h2>
-        <p className="goal-minutes"><strong>{minutes < 10 && minutes > 0 ? minutes.toFixed(1) : Math.round(minutes)}</strong> of {goals.minutes} minutes</p>
+        <p className="goal-minutes"><strong>{minutes < 10 ? Math.round(minutes * 10) / 10 : Math.round(minutes)}</strong> of {goals.minutes} minutes</p>
         <progress max={goals.minutes} value={Math.min(goals.minutes, minutes)} aria-label="Minutes typed today"/>
         <p className="quiet">{reached ? 'Goal reached.' : `${Math.max(1, Math.ceil(goals.minutes - minutes))} more to reach your goal.`}</p>
         <div className="week-keys" role="img" aria-label={`You typed on ${plan.week.filter(day => day.active).length} of the last 7 days`}>{plan.week.map(day => <span key={day.day} data-active={day.active} data-today={day.today}>{day.letter}</span>)}</div>

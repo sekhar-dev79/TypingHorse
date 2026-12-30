@@ -307,7 +307,7 @@ try {
   assert.equal(dayPlan([lessonRun(42, 1)], [36, 37, 38, 39, 40, 41, 42], new Date('2026-10-05T10:00:00')).steps[1].review, true, 'due reviews come before new lessons');
   const { readGoals } = await import(pathToFileURL(path.join(temporary, 'lib/learningGoals.js')));
   assert.equal(readGoals(null).accuracy, 97);
-  assert.deepEqual(readGoals({focus:'invalid', wpm:1000, accuracy:1, minutes:-5}), {focus:'balanced', wpm:200, accuracy:95, minutes:3, keyboard:true});
+  assert.deepEqual(readGoals({focus:'invalid', wpm:1000, accuracy:1, minutes:-5}), {wpm:200, accuracy:95, minutes:3});
   const { keyEvidence } = await import(pathToFileURL(path.join(temporary, 'lib/skillInsights.js')));
   const evidence = keyEvidence([session(1, {keyStats:[{key:'a',attempts:10,errors:2},{key:'b',attempts:5,errors:7}]}).session, session(2, {keyStats:[{key:'a',attempts:10,errors:0}]}).session]);
   assert.deepEqual(evidence, [{key:'a',attempts:20,errors:2,accuracy:90}]);
@@ -413,6 +413,21 @@ try {
   assert.deepEqual(school.nextShortcut(['a'], false), ['a']); assert.deepEqual(school.nextShortcut(['a', 'b'], true), ['b']);
   assert.equal(new Set(school.shortcutLesson()).size, school.SCHOOL_ROUNDS);
   for (let round = 0; round < 40; round++) assert.ok(createSkillRound('proofreader', 'normal').every(prompt => prompt.hint.length > 10));
+  // Progress page helpers
+  const progress = await import(pathToFileURL(path.join(temporary, 'lib/activity.js'))), skills = await import(pathToFileURL(path.join(temporary, 'lib/skillInsights.js')));
+  assert.deepEqual([null, 44.6, 120, 3600, 3900].map(progress.timeLabel), ['–', '45 s', '2 min', '1 h', '1 h 5 min']);
+  assert.deepEqual(progress.trailingMean([10, 20, 30], 2), [10, 15, 25]);
+  assert.deepEqual(progress.axisTicks(27, 55), [20, 30, 40, 50, 60]);
+  for (const [low, high] of [[0, 1], [94.2, 100], [310, 1880], [52, 52]]) { const ticks = progress.axisTicks(low, high); assert.ok(ticks.length >= 2 && ticks.length <= 7 && ticks[0] <= low && ticks.at(-1) >= high, `axis covers ${low} to ${high}`); }
+  const noon = new Date('2026-05-10T12:00:00');
+  assert.deepEqual([noon.getTime(), noon.getTime() - 86_400_000].map(at => progress.dayLabel(at, noon)), ['Today', 'Yesterday']);
+  const oneRun = (kind, mode, data) => progress.activityRow({ id: 'x', kind, mode, occurred_at: '2026-05-10T12:00:00Z', data });
+  const minuteTest = oneRun('test', 'Simple English · 60s', { wpm: 40, configuration: { testMode: 'time', duration: 60, textType: 'words', vocabulary: 'Simple English', difficulty: 'expert' } });
+  assert.deepEqual([progress.runTitle(minuteTest), progress.runDetail(minuteTest)], ['Speed test', 'Simple English, 1 minute, stops at a wrong word']);
+  assert.deepEqual([progress.runTitle(oneRun('game', 'Clear Round · Trot', { game: 'Clear Round' })), progress.runDetail(oneRun('game', 'Clear Round · Trot', { game: 'Clear Round' }))], ['Clear Round', 'Trot']);
+  const byFinger = skills.fingerEvidence([{ key: 'a', attempts: 40, errors: 2, accuracy: 95 }, { key: 'Q', attempts: 10, errors: 3, accuracy: 70 }, { key: ' ', attempts: 5, errors: 0, accuracy: 100 }]);
+  assert.equal(byFinger.length, 9); assert.deepEqual(byFinger.filter(row => row.attempts).map(row => [row.name, row.attempts, row.rate]), [['Left little', 50, 10], ['Thumbs', 5, 0]]);
+  assert.deepEqual(skills.mixUps([{ data: { confusions: [{ expected: 'b', typed: 'v', count: 2 }] } }, { data: { confusions: [{ expected: 'p', typed: 'o', count: 3 }, { expected: 'b', typed: 'v', count: 2 }, { expected: 'x' }] } }]), [{ expected: 'b', typed: 'v', count: 4 }, { expected: 'p', typed: 'o', count: 3 }]);
   console.log(`Passed: caret smoothing and row scrolling, game challenges, adventure progression, race scoring and multiplayer queues, session data, engine behavior, vocabulary, and all ${Object.keys(themes).length} theme mappings.`);
 } finally {
   await fs.rm(temporary, { recursive: true, force: true });

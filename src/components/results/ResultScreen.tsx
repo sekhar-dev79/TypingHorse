@@ -84,7 +84,7 @@ export function ResultScreen({ state, kind, modeLabel, summary, configuration, s
 export const HeatLegend = () => <p className="heat-legend"><span><i data-level="0"/> Accurate</span><span><i data-level="2"/> Some mistakes</span><span><i data-level="4"/> Many</span><span>Dashed: not typed enough</span></p>;
 
 /** The four gaits on one line, with this run marked. */
-export function GaitScale({ wpm }: { wpm: number }) {
-  const top = 110, at = Math.min(100, wpm / top * 100);
-  return <div className="gait-scale" role="img" aria-label={`${wpm} WPM is a ${gaitFor(wpm).label.toLowerCase()}`}>{gaits.map((gait, index) => <span key={gait.id} data-reached={wpm >= gait.from} style={{ flexGrow: (gaits[index + 1]?.from ?? top) - gait.from }}><b>{gait.label}</b><small>{gait.from}</small></span>)}<i style={{ left: `${at}%` }}/></div>;
+export function GaitScale({ wpm }: { wpm: number | null }) {
+  const top = 110;
+  return <div className="gait-scale" role="img" aria-label={wpm === null ? 'Walk, trot, canter and gallop' : `${wpm} WPM is a ${gaitFor(wpm).label.toLowerCase()}`}>{gaits.map((gait, index) => <span key={gait.id} data-reached={wpm !== null && wpm >= gait.from} style={{ flexGrow: (gaits[index + 1]?.from ?? top) - gait.from }}><b>{gait.label}</b><small>{gait.from}</small></span>)}{wpm !== null && <i style={{ left: `${Math.min(100, wpm / top * 100)}%` }}/>}</div>;
 }

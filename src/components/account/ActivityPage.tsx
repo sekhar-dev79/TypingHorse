@@ -1,144 +1,26 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, ArrowRight, Clock3, Flame, Trophy, X } from 'lucide-react';
-import { useAccount, type SavedSession } from '../../hooks/useAccount';
-import { recordEligible, activityRow, compareGroup, csvCell, dailyActivity, durationLabel, kindLabels, mean, numeric, object, streaks, type ActivityRow } from '../../lib/activity';
-import { supabase } from '../../lib/supabase';
-import { ThemedSelect } from '../settings/ThemedSelect';
-import { SpeedChart } from '../results/SpeedChart';
-import type { TypingSample } from '../../core/TypingEngine';
-import './activity.css';
-import './profile.css';
-import { SkillInsights } from './SkillInsights';
-import { curriculum } from '../../data/curriculum';
+import { useMemo, useState } from 'react';
+import { Target } from 'lucide-react';
+import { useAccount } from '../../hooks/useAccount';
+import { activityRow } from '../../lib/activity';
+import type { DrillFocus } from '../../lib/focus';
+import { Horse } from '../brand/Horse';
+import { KeyReport } from './KeyReport';
+import { ProgressOverview } from './ProgressOverview';
+import { BestRuns, RunHistory } from './RunHistory';
+import './progress.css';
 
-const display = (value: number | null, suffix = '') => value === null ? '—' : `${Math.round(value * 10) / 10}${suffix}`;
-const download = (contents: string, name: string, type: string) => {
-  const url = URL.createObjectURL(new Blob([contents], { type }));
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = name; anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
-const PAGE_SIZE = 15;
+const views = { overview: 'Overview', keys: 'Keys', best: 'Best runs', runs: 'All runs' };
 
-export default function ActivityPage({ onProfile }: { onProfile?: () => void; onPractise?: (focus: import('../../lib/focus').DrillFocus | null) => void }) {
+export default function ActivityPage({ onProfile, onPractise }: { onProfile: () => void; onPractise: (focus: DrillFocus | null) => void }) {
   const { user, progress, loading, notice, pending, retrySync } = useAccount();
-  const [kind, setKind] = useState('all'), [period, setPeriod] = useState('all'), [vocab, setVocab] = useState('all');
-  const [format, setFormat] = useState('all'), [outcome, setOutcome] = useState('all'), [sort, setSort] = useState('newest');
-  const [query, setQuery] = useState(''), [page, setPage] = useState(0), [selected, setSelected] = useState<string | null>(null);
-  const [textFilter, setTextFilter] = useState('all'), [difficultyFilter, setDifficultyFilter] = useState('all');
-  const [comparison, setComparison] = useState('');
-  const [view, setView] = useState('overview');
-  const search = useDeferredValue(query.trim().toLowerCase());
+  const [view, setView] = useState<keyof typeof views>('overview');
   const rows = useMemo(() => progress.sessions.map(activityRow).filter(row => Number.isFinite(row.timestamp)), [progress.sessions]);
-  const vocabularies = useMemo(() => [...new Set(rows.map(row => row.vocabulary).filter(Boolean))].sort(), [rows]);
-  const formats = useMemo(() => [...new Set(rows.map(row => row.format).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [rows]);
-  const filtered = useMemo(() => {
-    const cutoff = new Date(); cutoff.setHours(0, 0, 0, 0); if (period !== 'all') cutoff.setDate(cutoff.getDate() - Number(period) + 1);
-    return rows.filter(row => (kind === 'all' || row.session.kind === kind) && (period === 'all' || row.timestamp >= cutoff.getTime()) && (vocab === 'all' || row.vocabulary === vocab) && (format === 'all' || row.format === format) && (textFilter === 'all' || row.textType === textFilter) && (difficultyFilter === 'all' || row.difficulty === difficultyFilter) && (outcome === 'all' || row.outcome === outcome) && (!search || `${row.session.mode} ${row.textType} ${row.difficulty} ${row.outcome}`.toLowerCase().includes(search)));
-  }, [rows, kind, period, vocab, format, outcome, search, textFilter, difficultyFilter]);
-  const ordered = useMemo(() => [...filtered].sort((a, b) => sort === 'oldest' ? a.timestamp - b.timestamp : sort === 'speed' ? (b.wpm ?? -1) - (a.wpm ?? -1) || b.timestamp - a.timestamp : sort === 'accuracy' ? (b.accuracy ?? -1) - (a.accuracy ?? -1) || b.timestamp - a.timestamp : sort === 'time' ? (b.seconds ?? -1) - (a.seconds ?? -1) || b.timestamp - a.timestamp : b.timestamp - a.timestamp), [filtered, sort]);
-  const stats = useMemo(() => ({ seconds: filtered.reduce((sum, row) => sum + (row.seconds ?? 0), 0), accuracy: mean(filtered.filter(row => row.session.kind !== 'game').map(row => row.accuracy)), consistency: mean(filtered.map(row => row.consistency)), knownTime: filtered.filter(row => row.seconds !== null).length }), [filtered]);
-  const habit = useMemo(() => streaks(rows), [rows]);
-  const calendar = useMemo(() => dailyActivity(rows), [rows]);
-  const groups = useMemo(() => {
-    const map = new Map<string, ActivityRow[]>();
-    for (const row of filtered) { const group = map.get(row.group) ?? []; group.push(row); map.set(row.group, group); }
-    return [...map].sort((a, b) => b[1].length - a[1].length);
-  }, [filtered]);
-  const selectedGroup = groups.find(([key]) => key === comparison) ?? groups[0];
-  const groupRows = selectedGroup?.[1] ?? [];
-  const change = useMemo(() => compareGroup(groupRows), [groupRows]);
-  const trend = useMemo(() => groupRows.filter(row => recordEligible(row)).sort((a, b) => a.timestamp - b.timestamp).slice(-30), [groupRows]);
-  const recordGroups = groups.map(([key, items]) => {
-    const eligible = items.filter(row => recordEligible(row));
-    const best = eligible.reduce<ActivityRow | null>((best, row) => !best || (row.wpm ?? row.score ?? 0) > (best.wpm ?? best.score ?? 0) ? row : best, null);
-    return { key, count: eligible.length, best };
-  }).filter(group => group.best !== null);
-  const [recordVocabulary, setRecordVocabulary] = useState('Simple English');
-  const recordLabel = (row: ActivityRow) => row.vocabulary || (row.session.kind==='game'?'Games':row.session.kind==='lesson'?'Learning':'Other');
-  const recordOptions = [...new Set(['Simple English','English 1k','English 2k','English 5k','English 10k','English 20k','English 50k','English 100k',...recordGroups.map(item=>recordLabel(item.best!))])].sort((a,b)=>a==='Simple English'?-1:b==='Simple English'?1:a.localeCompare(b,undefined,{numeric:true}));
-  const activeRecordVocabulary = recordOptions.includes(recordVocabulary)?recordVocabulary:recordOptions[0]??'';
-  const visibleRecords = recordGroups.filter(item=>recordLabel(item.best!)===activeRecordVocabulary).sort((a,b)=>a.best!.session.kind.localeCompare(b.best!.session.kind)||a.best!.format.localeCompare(b.best!.format,undefined,{numeric:true})||a.best!.textType.localeCompare(b.best!.textType)||a.best!.difficulty.localeCompare(b.best!.difficulty));
-  const [recordPage, setRecordPage] = useState(0);
-  useEffect(()=>setRecordPage(0),[activeRecordVocabulary]);
-  useEffect(() => { setPage(0); setRecordPage(0); setSelected(null); }, [kind, period, vocab, format, outcome, search, sort, user?.id, textFilter, difficultyFilter]);
-  const pages = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE)), currentPage = Math.min(page, pages - 1);
-  const shown = ordered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  function resetFilters() { setKind('all'); setPeriod('all'); setVocab('all'); setFormat('all'); setOutcome('all'); setQuery(''); setTextFilter('all'); setDifficultyFilter('all'); }
-  function exportHistory() {
-    const headers = ['Date (ISO)', 'Activity', 'Mode', 'Vocabulary', 'Format', 'Text type', 'Difficulty', 'Status', 'Seconds', 'WPM', 'Raw WPM', 'Accuracy %', 'Consistency %', 'Score', 'Score unit', 'Correct characters', 'Incorrect characters', 'Extra characters', 'Missed characters', 'Backspaces', 'Typed characters'];
-    const values = ordered.map(row => [row.session.occurred_at, kindLabels[row.session.kind], row.session.mode, row.vocabulary, row.format, row.textType, row.difficulty, row.outcome, row.seconds, row.wpm, row.session.data.rawWpm, row.accuracy, row.consistency, row.score, row.session.kind === 'game' ? row.scoreUnit : '', ...['correctChars', 'incorrectChars', 'extraChars', 'missedChars', 'backspaceCount', 'totalTyped'].map(key => row.session.data[key])]);
-    download('\uFEFF' + [headers, ...values].map(row => row.map(csvCell).join(',')).join('\r\n'), 'typinghorse-activity.csv', 'text/csv;charset=utf-8');
-  }
-  if (!user) return <section className="activity-page"><div className="activity-empty"><h1>Your activity, in one place.</h1><p>Sign in using the account button above to see your saved tests, practice, lessons, and games.</p></div></section>;
-  return <section className="activity-page" aria-labelledby="activity-title">
-    <header className="activity-heading"><h1 id="activity-title">Activity</h1><div className="activity-heading-actions"><button className="text-button" onClick={onProfile}>Profile & goals <ArrowRight size={14}/></button><button className="secondary-button" disabled={!filtered.length || loading} onClick={exportHistory}><ArrowDownToLine size={15}/> Export CSV</button></div></header>
-    <div className="activity-sync" role="status"><span>{loading ? 'Loading saved activity…' : notice ? notice : pending ? `${pending} updates waiting to sync on this device.` : 'Your saved activity is up to date.'}</span>{(notice || pending > 0) && <button className="text-button" onClick={retrySync}>Retry sync</button>}</div>
-    <nav className="activity-tabs" aria-label="Activity sections">{['overview', 'history', 'progress', 'skills'].map(item => <button key={item} aria-pressed={view === item} onClick={() => setView(item)}>{item[0]!.toUpperCase() + item.slice(1)}</button>)}</nav>
-    {view === 'skills' ? <SkillInsights sessions={progress.sessions}/> : <>
-    <div className="activity-filters"><div className="activity-tabs" role="group" aria-label="Activity type">{Object.entries({ all: 'Everything', ...kindLabels }).map(([value, label]) => <button key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>)}</div>
-      <details className="activity-advanced-filters"><summary>Refine by date, vocabulary, format, and rules</summary><div className="activity-filter-row"><ThemedSelect label="Period" value={period} onChange={setPeriod} options={[{ value: 'all', label: 'All time' }, { value: '7', label: 'Last 7 days' }, { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }]}/><ThemedSelect label="Vocabulary" value={vocab} onChange={setVocab} options={[{ value: 'all', label: 'All vocabularies' }, ...vocabularies.map(value => ({ value, label: value }))]}/><ThemedSelect label="Format" value={format} onChange={setFormat} options={[{ value: 'all', label: 'All formats' }, ...formats.map(value => ({ value, label: value }))]}/><ThemedSelect label="Text" value={textFilter} onChange={setTextFilter} options={['all', 'words', 'numbers', 'punctuation', 'alphanumeric', 'guided lesson'].map(value => ({ value, label: value === 'all' ? 'All text types' : value }))}/><ThemedSelect label="Difficulty" value={difficultyFilter} onChange={setDifficultyFilter} options={['all', ...new Set(rows.map(row => row.difficulty).filter(Boolean))].map(value => ({ value, label: value === 'all' ? 'Any difficulty' : value }))}/><ThemedSelect label="Outcome" value={outcome} onChange={setOutcome} options={['all', 'Completed', 'Failed', 'Mastered', 'Retry', 'Stopped', 'Abandoned', 'Recorded'].map(value => ({ value, label: value === 'all' ? 'Any outcome' : value }))}/></div>
-      <div className="activity-search-row"><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search game, lesson, mode, or difficulty…" aria-label="Search activity"/><button className="text-button" onClick={resetFilters}>Reset filters</button></div>
-    </details></div>
-    <div className="activity-stats"><Stat label="Recorded attempts" value={String(filtered.length)} note={`${filtered.filter(row => ['Completed', 'Mastered', 'Retry'].includes(row.outcome)).length} completed · ${filtered.filter(row => ['Abandoned', 'Stopped'].includes(row.outcome)).length} unfinished`}/><Stat label="Recorded time" value={durationLabel(stats.seconds)} note={`${stats.knownTime} sessions with timing`} icon={<Clock3 size={16}/>}/><Stat label="Typing accuracy" value={display(stats.accuracy, '%')} note="Average per typing session"/><Stat label="Pace consistency" value={display(stats.consistency, '%')} note="Average speed stability"/></div>
-    <p className="activity-note">Time totals cover saved sessions only. Tests and lessons include time between keys; game timers exclude recorded pauses. New attempts left or restarted are recorded as abandoned. Older history may contain completed results only. Missing older measurements appear as —.</p>
-    {view === 'overview' && <><div className="activity-overview"><section className="activity-card"><div className="activity-card-heading"><h2>Where your time goes</h2><span>Current filters</span></div><div className="time-breakdown">{Object.entries(kindLabels).map(([value, label]) => { const matching = filtered.filter(row => row.session.kind === value); const seconds = matching.reduce((sum, row) => sum + (row.seconds ?? 0), 0); return <div key={value}><span>{label}<small>{matching.length} sessions</small></span><div className="time-track"><i style={{ width: `${stats.seconds ? seconds / stats.seconds * 100 : 0}%` }}/></div><strong>{durationLabel(seconds)}</strong></div>; })}</div></section>
-      <section className="activity-card"><div className="activity-card-heading"><h2><Flame size={17}/> Build the habit</h2><span>All activities</span></div><div className="habit-stats"><span><strong>{habit.current}</strong>day streak</span><span><strong>{habit.longest}</strong>longest streak</span><span><strong>{progress.lessons.length}/{curriculum.length}</strong>lessons mastered</span></div><div className="activity-calendar" aria-label="Activity over the last 28 days">{calendar.map(day => <span key={day.day} tabIndex={0} data-level={Math.min(3, day.count)} title={`${day.day}: ${day.count} sessions, ${durationLabel(day.seconds)}`} aria-label={`${day.day}: ${day.count} sessions, ${durationLabel(day.seconds)}`}>{Number(day.day.slice(-2))}</span>)}</div><p className="activity-note">Last 28 days · Local dates · A streak continues if you typed today or yesterday.</p></section>
-    </div>
-    <section className="activity-card"><div className="activity-card-heading"><h2>Attempts & completion</h2><span>Current filters</span></div><div className="activity-table-wrap" role="region" aria-label="Attempts and completion summary table, scroll horizontally for all columns" tabIndex={0}><table className="activity-table"><thead><tr>{['Activity', 'Attempts', 'Completed', 'Failed', 'Unfinished', 'Legacy game results', 'Recorded time'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{Object.entries(kindLabels).map(([kind, label]) => { const items = filtered.filter(row => row.session.kind === kind); return <tr key={kind}><th scope="row">{label}</th><td>{items.length}</td><td>{items.filter(row => ['Completed', 'Mastered', 'Retry'].includes(row.outcome)).length}</td><td>{items.filter(row => row.outcome === 'Failed').length}</td><td>{items.filter(row => ['Abandoned', 'Stopped'].includes(row.outcome)).length}</td><td>{items.filter(row => row.outcome === 'Recorded').length}</td><td>{durationLabel(items.reduce((sum, row) => sum + (row.seconds ?? 0), 0))}</td></tr>; })}</tbody></table></div><p className="activity-note">A finished lesson counts as completed even when its mastery target needs another try. Older game results without a completion status are listed separately.</p></section>
+  return <section className="progress-page">
+    <header className="page-heading"><div><h1>Progress</h1><p>{user ? 'Everything you have typed, on any device.' : 'Everything you have typed in this browser.'}</p></div><button type="button" className="secondary-button" onClick={onProfile}><Target size={18}/> My goals</button></header>
+    {(notice || pending > 0) && <div className="info-banner" role="status"><span>{notice || `${pending} ${pending === 1 ? 'run is' : 'runs are'} waiting to upload.`}</span><button type="button" className="text-button" onClick={retrySync}>Try again</button></div>}
+    {!rows.length ? <div className="sheet progress-empty"><Horse gait="walk"/>{loading ? <p role="status">Loading your progress…</p> : <><h2>Nothing here yet</h2><p>Your first run puts a dot on the chart. A drill takes one minute.</p><button type="button" className="primary-button" onClick={() => onPractise(null)}>Start a drill</button></>}</div> : <>
+      <div className="segmented progress-tabs" role="group" aria-label="Progress views">{(Object.keys(views) as (keyof typeof views)[]).map(item => <button type="button" key={item} aria-pressed={view === item} onClick={() => setView(item)}>{views[item]}</button>)}</div>
+      {view === 'overview' ? <ProgressOverview rows={rows} lessons={progress.lessons}/> : view === 'keys' ? <KeyReport sessions={progress.sessions} onPractise={onPractise}/> : view === 'best' ? <BestRuns rows={rows}/> : <RunHistory rows={rows}/>}
     </>}
-    {view === 'progress' && <><section className="activity-card activity-progress"><div className="activity-card-heading"><div><h2>Then & now</h2><p>Compare the same activity, vocabulary, length, and rules.</p></div>{selectedGroup && <ThemedSelect label="Compare" value={selectedGroup[0]} onChange={setComparison} options={groups.map(([value, items]) => ({ value, label: `${kindLabels[items[0]!.session.kind]} · ${items[0]!.groupLabel}`, description: `${items.length} sessions${items[0]!.session.kind === 'game' ? ' · game-specific scores' : ''}` }))}/>}</div>
-      {selectedGroup ? <><div className="comparison-values"><span>Previous {change.size || '—'}<strong>{display(change.previous)}</strong></span><ArrowRight size={20}/><span>Latest {change.size || '—'}<strong>{display(change.recent)} <small>{groupRows[0]?.session.kind === 'game' ? groupRows[0].scoreUnit : 'WPM'}</small></strong></span><span className="comparison-delta">{change.recent === null || change.previous === null ? 'One more session starts a comparison' : `${change.recent - change.previous >= 0 ? '+' : ''}${display(change.recent - change.previous)} ${groupRows[0]?.session.kind === 'game' ? groupRows[0].scoreUnit : 'WPM'}`}<small>Accuracy: {display(change.previousAccuracy, '%')} → {display(change.recentAccuracy, '%')}</small></span></div><Trend rows={trend}/><p className="activity-note">Two equal batches of up to 5 sessions; failed and unfinished attempts excluded. Chart shows the latest 30 eligible sessions, spaced by session order. Game accuracy definitions vary by game. Older unknown rules form their own comparison group.</p></> : <p className="activity-empty">Complete a session or adjust your filters to see your progress.</p>}
-    </section>
-    <section className="activity-card"><div className="activity-card-heading"><div><h2><Trophy size={17}/> Personal records</h2><p>Best recorded WPM or game score within each matching format.</p></div><ThemedSelect label="Record vocabulary" value={activeRecordVocabulary} onChange={setRecordVocabulary} options={recordOptions.map(value=>({value,label:value}))}/></div><p className="activity-note">{activeRecordVocabulary || 'No records yet'} · {visibleRecords.length} formats. Tests and practice stay separate; each time, word count, text type, difficulty, and rule set has its own record.</p><div className="activity-table-wrap" role="region" aria-label="Personal records table, scroll horizontally for all columns" tabIndex={0}><table className="activity-table"><thead><tr>{['Activity','Format','Text / difficulty','Best','Accuracy','Attempts','Date'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{visibleRecords.slice(recordPage * 10, recordPage * 10 + 10).map(({ key, count, best }) => best && <tr key={key}><td>{kindLabels[best.session.kind]}</td><td><strong>{best.format || best.session.mode}</strong><details><summary>Rules</summary><small>{best.groupLabel}</small></details></td><td>{best.textType || 'Game'}<small>{best.difficulty}</small></td><td>{display(best.wpm ?? best.score)} {best.wpm !== null ? 'WPM' : best.scoreUnit}</td><td>{display(best.accuracy,'%')}</td><td>{count}</td><td>{new Date(best.timestamp).toLocaleDateString()}</td></tr>)}</tbody></table></div>{!visibleRecords.length && <p className="activity-empty">No records for this vocabulary with the current filters. Complete a session or reset your filters.</p>}{visibleRecords.length > 10 && <Pager page={recordPage} pages={Math.ceil(visibleRecords.length / 10)} onChange={setRecordPage} label="Record formats"/>}</section>
-    </>}
-    {view === 'history' && <section className="activity-card activity-history"><div className="activity-card-heading"><div><h2>Session history</h2><p>{filtered.length} sessions · Open a result for its graph and full details.</p></div><ThemedSelect label="Sort" value={sort} onChange={setSort} options={[{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }, { value: 'speed', label: 'Highest WPM' }, { value: 'accuracy', label: 'Highest accuracy' }, { value: 'time', label: 'Longest session' }]}/></div>
-      <div className="activity-table-wrap" role="region" aria-label="Session history table, scroll horizontally for all columns" tabIndex={0}><table className="activity-table"><thead><tr>{['Date / activity', 'Vocabulary / game / lesson', 'Format / type', 'Time', 'WPM', 'Accuracy', 'Consistency', 'Score', 'Outcome', 'Details'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{shown.map(row => <tr key={row.session.id} data-expanded={selected === row.session.id}><td><strong>{new Date(row.timestamp).toLocaleDateString()}</strong><small>{new Date(row.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {kindLabels[row.session.kind]}</small></td><td><strong>{row.vocabulary || String(row.session.data.game || row.session.mode)}</strong><small>{row.difficulty || 'Rules not recorded'}</small></td><td><strong>{row.format || row.session.mode}</strong><small>{row.textType || (row.session.kind === 'lesson' ? 'Guided lesson' : 'Game-specific mode')}</small></td><td>{durationLabel(row.seconds)}</td><td className="activity-number">{display(row.wpm)}</td><td>{display(row.accuracy, '%')}</td><td>{display(row.consistency, '%')}</td><td>{row.session.kind === 'game' ? `${display(row.score)} ${row.scoreUnit}` : '—'}</td><td><span className="activity-status" data-failed={row.outcome === 'Failed'}>{row.outcome}</span></td><td><button className="text-button" id={`view-${row.session.id}`} aria-expanded={selected === row.session.id} aria-controls={`session-${row.session.id}`} onClick={() => setSelected(selected === row.session.id ? null : row.session.id)}>{selected === row.session.id ? 'Close' : 'View'}</button></td></tr>)}</tbody></table></div>{shown.find(row => row.session.id === selected) && <SessionDetails key={selected} session={shown.find(row => row.session.id === selected)!.session} onClose={() => { document.getElementById(`view-${selected}`)?.focus(); setSelected(null); }}/>}
-      {!shown.length && <div className="activity-empty"><h3>{rows.length ? 'No sessions match these filters.' : 'Your next session starts the story.'}</h3><p>{rows.length ? 'Try a different activity, date range, or search.' : 'Finish a test, lesson, practice session, or game while signed in.'}</p></div>}<Pager page={currentPage} pages={pages} onChange={value => { setPage(value); setSelected(null); }} label="History"/>
-    </section>}
-    </>}
-  </section>;
-}
-
-function Stat({ label, value, note, icon }: { label: string; value: string; note: string; icon?: React.ReactNode }) { return <div className="activity-stat"><span>{icon}{label}</span><strong>{value}</strong><small>{note}</small></div>; }
-function Pager({ page, pages, onChange, label }: { page: number; pages: number; onChange: (page: number) => void; label: string }) { return <nav className="activity-pagination" aria-label={`${label} pagination`}><span>Page {page + 1} of {pages}</span><button className="secondary-button" aria-label={`Previous ${label.toLowerCase()} page`} disabled={page === 0} onClick={() => onChange(page - 1)}><ArrowLeft size={14}/> Previous</button><button className="secondary-button" aria-label={`Next ${label.toLowerCase()} page`} disabled={page >= pages - 1} onClick={() => onChange(page + 1)}>Next <ArrowRight size={14}/></button></nav>; }
-function Trend({ rows }: { rows: ActivityRow[] }) {
-  if (!rows.length) return <p className="activity-note">No comparable measurements recorded yet.</p>;
-  const values = rows.map(row => row.wpm ?? row.score ?? 0), max = Math.max(10, ...values) * 1.15;
-  const x = (index: number) => 40 + (rows.length === 1 ? 310 : index / (rows.length - 1) * 620), y = (value: number) => 156 - value / max * 130;
-  return <svg viewBox="0 0 700 190" className="activity-trend" role="img" aria-label={`Last ${rows.length} results: ${values.join(', ')} ${rows[0]?.wpm !== null ? 'WPM' : rows[0]?.scoreUnit}`}>
-    {[0, 1, 2, 3].map(n => <g key={n}><line x1="40" x2="660" y1={y(max * n / 3)} y2={y(max * n / 3)} stroke="var(--th-divider)" strokeDasharray="3 5"/><text x="30" y={y(max * n / 3) + 4} textAnchor="end">{Math.round(max * n / 3)}</text></g>)}<polyline points={values.map((value, index) => `${x(index)},${y(value)}`).join(' ')} fill="none" stroke="var(--th-accent)" strokeWidth="2"/>{rows.map((row, index) => <circle key={row.session.id} cx={x(index)} cy={y(values[index]!)} r="3.5" fill="var(--th-accent)"><title>{new Date(row.timestamp).toLocaleString()}: {values[index]} {row.wpm !== null ? 'WPM' : row.scoreUnit}; accuracy {display(row.accuracy, '%')}</title></circle>)}<text x="40" y="182">{new Date(rows[0]!.timestamp).toLocaleDateString()}</text><text x="660" y="182" textAnchor="end">{new Date(rows[rows.length - 1]!.timestamp).toLocaleDateString()}</text>
-  </svg>;
-}
-
-function SessionDetails({ session, onClose }: { session: SavedSession; onClose: () => void }) {
-  const { user } = useAccount();
-  const panel = useRef<HTMLElement>(null);
-  useEffect(() => { panel.current?.focus({ preventScroll: true }); panel.current?.scrollIntoView({ block: 'start' }); }, []);
-  const [full, setFull] = useState<SavedSession | null>(null), [error, setError] = useState(''), [retry, setRetry] = useState(0);
-  const [review, setReview] = useState(false), [wordPage, setWordPage] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setError('');
-    // Freshly queued results already contain their full data, even while offline.
-    if (session.data.__summary !== true) { setFull(session); return; }
-    if (!supabase || !user) return;
-    void supabase.from('typing_sessions').select('id,kind,mode,occurred_at,data').eq('id', session.id).eq('user_id', user.id).single().then(({ data, error }) => { if (!active) return; if (error) setError('Could not load the full result. Your summary is still available.'); else setFull(data as SavedSession); });
-    return () => { active = false; };
-  }, [session, user?.id, retry]);
-  const data = (full ?? session).data;
-  const samples = Array.isArray(data.timeline) ? data.timeline.filter((item): item is TypingSample => ['seconds', 'wpm', 'rawWpm', 'accuracy', 'errors'].every(key => numeric(object(item)[key]) !== null)) : [];
-  const row = activityRow(full ?? session);
-  const metrics = [...(Array.isArray(data.metrics) ? data.metrics : []), ...(Array.isArray(data.details) ? data.details : [])].map(object);
-  const words = Array.isArray(data.words) ? data.words.map(object) : [];
-  const records = Array.isArray(data.records) ? data.records.map(object) : [];
-  const measurements: [string, unknown][] = session.kind === 'game' ? metrics.map(item => [String(item.label), item.value]) : [['Raw speed', data.rawWpm], ['Correct characters', data.correctChars], ['Incorrect characters', data.incorrectChars], ['Extra characters', data.extraChars], ['Missed characters', data.missedChars], ['Backspaces', data.backspaceCount], ['Typed characters', data.totalTyped], ['Failure reason', data.failReason || 'None']];
-  return <section ref={panel} tabIndex={-1} id={`session-${session.id}`} className="activity-detail" aria-label="Full session result"><div className="activity-card-heading"><div><h3>{session.mode}</h3><p>{new Date(session.occurred_at).toLocaleString()}</p></div><button className="text-button" onClick={onClose} aria-label="Close session details"><X size={18}/></button></div>
-    {!full && !error && <p role="status">Loading full result…</p>}{error && <p role="alert">{error} <button className="text-button" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
-    <dl className="activity-measurements">{measurements.map(([label, value], index) => <div key={`${label}-${index}`}><dt>{label}</dt><dd>{value === null || value === undefined ? '—' : String(value)}</dd></div>)}</dl>
-    {samples.length > 0 && <SpeedChart samples={samples} duration={row.seconds ?? samples[samples.length - 1]!.seconds}/>}
-    {session.kind === 'game' && records.length > 0 && <div className="activity-rounds"><h4>Round details</h4>{records.map((record, index) => <div key={index}><strong>{String(record.label ?? record.target ?? `Round ${index + 1}`)}</strong><span>{record.solved ? 'Solved' : 'Unfinished / revealed'}{numeric(record.seconds) !== null ? ` · ${durationLabel(Number(record.seconds))}` : ''}{numeric(record.errors) !== null ? ` · ${record.errors} corrections` : ''}{record.firstTry ? ' · first try' : ''}</span></div>)}</div>}
-    {words.length > 0 && <div className="activity-transcript"><button className="text-button" aria-expanded={review} onClick={() => setReview(value => !value)}>{review ? 'Hide' : 'Review'} typed text · {words.length} recorded words</button>{review && <><div className="review-words">{words.slice(wordPage * 100, wordPage * 100 + 100).map((word, index) => <span key={index}>{(Array.isArray(word.chars) ? word.chars : []).map((value, charIndex) => { const char = object(value); return <span key={charIndex} data-status={String(char.status)} title={`Expected ${char.char}; typed ${char.typed ?? 'nothing'}`}>{String(char.char)}</span>; })}{' '}</span>)}</div><Pager page={wordPage} pages={Math.ceil(words.length / 100)} onChange={setWordPage} label="Typed text"/></>}</div>}
-    {Object.keys(object(data.settings)).length > 0 && <details className="activity-settings"><summary>Settings used for this session</summary><dl className="activity-measurements">{Object.entries(object(data.settings)).map(([key, value]) => <div key={key}><dt>{key.replace(/([A-Z])/g, ' $1')}</dt><dd>{String(value)}</dd></div>)}</dl></details>}
-    <button className="secondary-button" disabled={!full} onClick={() => download(JSON.stringify(full, null, 2), `typinghorse-session-${session.id}.json`, 'application/json')}><ArrowDownToLine size={14}/> Download full result</button>
   </section>;
 }
