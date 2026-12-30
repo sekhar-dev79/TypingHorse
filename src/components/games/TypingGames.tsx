@@ -13,6 +13,8 @@ const screens: Record<Exclude<GameRoute, 'proofreader' | 'vault'>, LazyExoticCom
   race: load(() => import('./RacingGame'), 'RacingGame'), kingdom: load(() => import('./JourneyGame'), 'JourneyGame'), reflex: load(() => import('./OrbitArena'), 'OrbitArena'), rhythm: load(() => import('./RhythmTrail'), 'RhythmTrail'),
   garden: load(() => import('./TrainingGames'), 'KeyGarden'), dispatch: load(() => import('./TrainingGames'), 'DispatchDesk'), jump: load(() => import('./ClearRound'), 'ClearRound'), flashback: load(() => import('./Flashback'), 'Flashback'),
   dictation: load(() => import('./Dictation'), 'Dictation'), checkout: load(() => import('./Checkout'), 'Checkout'), shortcuts: load(() => import('./ShortcutSchool'), 'ShortcutSchool'),
+  ride: load(() => import('./WildRide'), 'WildRide'),
+  comet: load(() => import('./CometWatch'), 'CometWatch'), bullseye: load(() => import('./Bullseye'), 'Bullseye'), tower: load(() => import('./SkyTower'), 'SkyTower'), flight: load(() => import('./RingFlight'), 'RingFlight'), lanterns: load(() => import('./LanternLake'), 'LanternLake'),
 };
 const SkillChallenge = lazy(() => import('./SkillChallenge').then(module => ({ default: module.SkillChallenge })));
 

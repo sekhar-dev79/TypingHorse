@@ -66,7 +66,7 @@ function Welcome({ onNavigate, onPractise, onStart }: Props & { onStart: () => v
     <div className="start-choices">
       <button type="button" onClick={() => onNavigate('learn')}><strong>I look at the keys</strong><span>Take the course from the first key.</span><ArrowRight size={20}/></button>
       <button type="button" onClick={() => onPractise(null)}><strong>I know them, but I am slow</strong><span>Drills that adapt to your weak keys.</span><ArrowRight size={20}/></button>
-      <button type="button" onClick={() => onNavigate('games')}><strong>I just want to play</strong><span>Thirteen games that train real skills.</span><ArrowRight size={20}/></button>
+      <button type="button" onClick={() => onNavigate('games')}><strong>I just want to play</strong><span>Nineteen games that train real skills, seven of them in 3D.</span><ArrowRight size={20}/></button>
     </div>
   </section>;
 }

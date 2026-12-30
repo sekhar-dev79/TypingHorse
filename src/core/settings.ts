@@ -19,6 +19,7 @@ export type SpeedUnit = 'wpm' | 'cpm' | 'wps' | 'cps' | 'wph';
 export type RestartKey = 'both' | 'esc' | 'tab' | 'enter' | 'off';
 export type RandomTheme = 'off' | 'any' | 'light' | 'dark' | 'favourites';
 export type ClickSound = 'off' | 'soft' | 'thock' | 'clicky' | 'typewriter' | 'hoof' | 'pop' | 'bubble' | 'wood' | 'marimba' | 'piano' | 'harp' | 'chip' | 'drum' | 'beep';
+export type Scenery = 'auto' | 'best' | 'light';
 export type ErrorSound = 'off' | 'low' | 'thud' | 'buzz' | 'knock' | 'glass';
 
 // The stored names stay as they were, so saved settings and past results keep their meaning.
@@ -107,6 +108,10 @@ export interface Settings {
   /** Seconds before the end of a timed run. Zero is silent. */
   timeWarning: number;
 
+  // 3D games
+  gameSounds: boolean;
+  scenery: Scenery;
+
   // Look
   randomTheme: RandomTheme;
   wallpaperFit: 'cover' | 'contain' | 'tile';
@@ -124,7 +129,7 @@ export const defaultSettings: Settings = {
   liveStatsStyle: 'text', showSpeed: true, showAccuracy: true, showBurst: false, showProgress: true, statsOpacity: 1, speedUnit: 'wpm', decimals: false, chartFromZero: true, openReplay: false,
   difficulty: 'normal', blindMode: false, stopOnError: 'off', deleteOnError: 'off', confidenceMode: 'off', freedomMode: false, strictSpace: false, oppositeShift: false, quickEnd: false,
   minSpeed: 0, minAccuracy: 0, minBurst: 0, restartKey: 'both', keepText: false, plainLetters: false, britishSpelling: false,
-  clickSound: 'off', errorSound: 'off', soundVolume: 0.5, timeWarning: 0,
+  clickSound: 'off', errorSound: 'off', soundVolume: 0.5, timeWarning: 0, gameSounds: true, scenery: 'auto',
   randomTheme: 'off', wallpaperFit: 'cover', wallpaperDim: 60, wallpaperBlur: 0, runLabel: '',
 };
 
@@ -135,7 +140,7 @@ export const settingChoices: { [K in keyof Settings]?: readonly Settings[K][] } 
   scrollStyle: ['lines', 'letter', 'word'], caretStyle: ['keycap', 'line', 'block', 'underline', 'outline', 'none'], caretSmoothness: ['off', 'normal', 'medium', 'high'], pace: ['off', 'best', 'average', 'last', 'today', 'target'],
   liveStatsStyle: ['text', 'mini', 'hidden'], speedUnit: ['wpm', 'cpm', 'wps', 'cps', 'wph'], difficulty: ['normal', 'expert', 'master'], stopOnError: ['off', 'letter', 'word'], deleteOnError: ['off', 'letter', 'word'], confidenceMode: ['off', 'on', 'max'],
   restartKey: ['both', 'esc', 'tab', 'enter', 'off'], clickSound: ['off', 'soft', 'thock', 'clicky', 'typewriter', 'hoof', 'pop', 'bubble', 'wood', 'marimba', 'piano', 'harp', 'chip', 'drum', 'beep'], errorSound: ['off', 'low', 'thud', 'buzz', 'knock', 'glass'],
-  randomTheme: ['off', 'any', 'light', 'dark', 'favourites'], wallpaperFit: ['cover', 'contain', 'tile'],
+  randomTheme: ['off', 'any', 'light', 'dark', 'favourites'], scenery: ['auto', 'best', 'light'], wallpaperFit: ['cover', 'contain', 'tile'],
 };
 export const settingRange: { [K in keyof Settings]?: readonly [number, number] } = {
   visibleLines: [1, 8], lineHeight: [1.2, 3], fontSize: [.75, 4], textWidth: [0, 140], lookAhead: [0, 3], scrollMargin: [10, 75], paceTarget: [5, 300], statsOpacity: [.25, 1],

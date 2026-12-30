@@ -1,0 +1,57 @@
+/* The 3D games. Text lies over the picture, on plates, so it reads the same over grass, water and space. */
+.game-page:has(.scene-stage) { max-width: 1500px; }
+.scene-stage { padding: 0; min-height: 0; height: clamp(400px, calc(100dvh - 218px), 860px); align-content: stretch; justify-items: stretch; background: #17302a; border: 0; isolation: isolate; }
+.scene-stage[data-large='true'] { height: 100dvh; border-radius: 0; }
+.scene-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.scene-wait { place-self: center; color: #fff; }
+.scene-over { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; }
+.scene-over > .game-cover, .scene-stage > .game-cover { place-self: center; max-width: min(92%, 560px); padding: clamp(18px, 3vw, 32px) clamp(18px, 3.4vw, 40px); border-radius: 20px; background: var(--th-card-bg); box-shadow: 0 8px 0 var(--th-divider), 0 24px 60px rgb(0 0 0 / .35); font-family: var(--font-ui); }
+.scene-label { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 3px; visibility: hidden; will-change: transform; pointer-events: none; transform-origin: 50% 100%; white-space: pre; }
+.scene-word { padding: .1em .5em .14em; border-radius: 10px; background: color-mix(in srgb, var(--th-card-bg) 93%, transparent); color: var(--th-text-primary); font-size: clamp(1.2rem, 1rem + 1vw, 1.75rem); line-height: 1.3; box-shadow: 0 4px 0 rgb(0 0 0 / .28); font-variant-ligatures: none; }
+.scene-word b { font-weight: inherit; color: var(--th-text-muted); opacity: .75; }
+.scene-word u { text-decoration: none; border-radius: 5px; background: var(--th-silk); color: var(--th-on-silk); box-shadow: 0 0 0 2px var(--th-silk); }
+.scene-label[data-now='true'] { z-index: 3; }
+.scene-label[data-now='true'] .scene-word { outline: 3px solid var(--th-silk); }
+.scene-label[data-tone='quiet'] .scene-word { background: color-mix(in srgb, var(--th-card-bg) 74%, transparent); color: var(--th-text-secondary); font-size: clamp(1rem, .9rem + .5vw, 1.25rem); }
+.scene-label[data-tone='bonus'] .scene-word { background: #ffe9a8; color: #3b2a00; } .scene-label[data-tone='bonus'] .scene-word b { color: #8a6d1a; opacity: 1; }
+.scene-label[data-tone='warn'] .scene-word { background: var(--th-incorrect); color: var(--th-card-bg); }
+.scene-label small { padding: 0 8px; border-radius: 6px; background: rgb(0 0 0 / .55); color: #fff; font: 600 .95rem/1.5 var(--font-ui); }
+.scene-hud { position: absolute; z-index: 4; left: clamp(10px, 1.6vw, 20px); top: clamp(10px, 1.6vw, 18px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; max-width: calc(100% - 120px); pointer-events: none; font-family: var(--font-ui); }
+.scene-hud dl { display: flex; flex-wrap: wrap; gap: 4px clamp(14px, 2vw, 28px); margin: 0; padding: 7px 16px 8px; border-radius: 13px; background: color-mix(in srgb, var(--th-card-bg) 92%, transparent); text-align: left; }
+.scene-hud dt { color: var(--th-text-secondary); font-size: .95rem; line-height: 1.2; }
+.scene-hud dd { margin: 0; font: 680 clamp(1.1rem, .95rem + .6vw, 1.4rem)/1.2 var(--font-display); font-variant-numeric: tabular-nums; color: var(--th-text-primary); }
+.scene-lives { display: inline-flex; gap: 4px; padding: 9px 11px; border-radius: 13px; background: color-mix(in srgb, var(--th-card-bg) 92%, transparent); }
+.scene-lives svg { width: 27px; height: 27px; fill: var(--th-divider); transition: fill .3s; } .scene-lives svg[data-left='true'] { fill: var(--th-accent); }
+.scene-tools { position: absolute; z-index: 8; right: clamp(10px, 1.6vw, 18px); top: clamp(10px, 1.6vw, 18px); display: flex; gap: 6px; }
+.scene-tool { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; background: color-mix(in srgb, var(--th-card-bg) 92%, transparent); color: var(--th-text-primary); }
+.scene-tool:hover { background: var(--th-card-bg); color: var(--th-accent); }
+/* The line to type, when it is one place at the foot of the picture instead of out in the scene. */
+.scene-line { position: absolute; z-index: 3; left: 50%; bottom: clamp(16px, 4.5%, 40px); translate: -50% 0; display: grid; justify-items: center; gap: 5px; width: max-content; max-width: min(94%, 1000px); pointer-events: none; }
+.scene-line p { padding: .3em .75em .36em; border-radius: 13px; background: color-mix(in srgb, var(--th-card-bg) 95%, transparent); color: var(--th-text-primary); font-size: clamp(1.25rem, 1rem + 1.35vw, 2.1rem); line-height: 1.4; box-shadow: 0 5px 0 rgb(0 0 0 / .28); white-space: pre-wrap; font-variant-ligatures: none; }
+.scene-line p b { font-weight: inherit; color: var(--th-text-muted); opacity: .75; }
+.scene-line p u { text-decoration: none; border-radius: 5px; background: var(--th-silk); color: var(--th-on-silk); box-shadow: 0 0 0 2px var(--th-silk); }
+.scene-line[data-slip='true'] p u { background: var(--th-incorrect); color: var(--th-card-bg); box-shadow: 0 0 0 2px var(--th-incorrect); }
+.scene-tape { width: min(94%, 1000px); } .scene-tape p { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.9fr); width: 100%; white-space: pre; overflow: hidden; }
+.scene-tape p b, .scene-tape p span { overflow: hidden; } .scene-tape p b { display: flex; justify-content: flex-end; mask-image: linear-gradient(90deg, transparent, #000 50%); }
+.scene-line small { padding: 1px 11px 2px; border-radius: 7px; background: rgb(0 0 0 / .6); color: #fff; font: 500 1rem/1.5 var(--font-ui); }
+/* How long the crane still holds on, and how far the tower leans */
+.scene-time { position: relative; width: min(100%, 240px); height: 8px; border-radius: 4px; overflow: hidden; background: rgb(0 0 0 / .45); }
+.scene-time::before { content: ''; position: absolute; inset: 0; border-radius: 4px; background: var(--th-silk); transform: scaleX(var(--left, 1)); transform-origin: 0 50%; }
+.scene-balance { position: relative; width: 132px; height: 40px; border-radius: 13px; background: linear-gradient(90deg, var(--th-incorrect) 0 14%, transparent 14% 86%, var(--th-incorrect) 86%) 12px 50% / calc(100% - 24px) 8px no-repeat, linear-gradient(var(--th-divider) 0 0) 50% 50% / 3px 20px no-repeat, color-mix(in srgb, var(--th-card-bg) 92%, transparent); }
+.scene-balance i { position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: var(--th-accent); border: 3px solid var(--th-card-bg); box-shadow: 0 0 0 2px var(--th-accent); transition: left .35s cubic-bezier(.3, 1.6, .5, 1); }
+.scene-balance[data-state='bad'] i { background: var(--th-incorrect); box-shadow: 0 0 0 2px var(--th-incorrect); }
+.scene-gauge { position: absolute; z-index: 4; right: clamp(16px, 2.2vw, 28px); top: 50%; translate: 0 -50%; width: 14px; height: min(42%, 230px); border-radius: 7px; background: linear-gradient(0deg, var(--th-incorrect) 0 26%, color-mix(in srgb, var(--th-card-bg) 88%, transparent) 26%); box-shadow: 0 0 0 3px color-mix(in srgb, var(--th-card-bg) 92%, transparent); }
+.scene-gauge i { position: absolute; left: 50%; bottom: calc(var(--high, .6) * 100%); width: 30px; height: 12px; margin: 0 -15px -6px; border-radius: 6px; background: var(--th-accent); border: 2px solid var(--th-card-bg); }
+.scene-answer { min-width: min(80vw, 420px); text-align: center; } .scene-answer[data-empty='true'] { color: var(--th-text-muted) !important; }
+.scene-answer i { display: inline-block; width: 3px; height: 1.1em; margin-left: 3px; vertical-align: -.18em; background: var(--th-accent); animation: answer-blink 1.1s steps(1) infinite; } @keyframes answer-blink { 50% { opacity: 0; } }
+.scene-call { position: absolute; z-index: 3; left: 50%; top: 21%; translate: -50% 0; padding: 4px 18px 6px; border-radius: 12px; background: var(--th-silk); color: var(--th-on-silk); font: 700 clamp(1.15rem, 1rem + .9vw, 1.65rem)/1.3 var(--font-display); white-space: nowrap; pointer-events: none; animation: call-in 1.5s both; }
+.scene-call[data-tone='bad'] { background: var(--th-incorrect); color: var(--th-card-bg); }
+@keyframes call-in { 0% { opacity: 0; transform: translateY(14px) scale(.92); } 12%, 72% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-10px); } }
+.scene-stage .catcher-note { bottom: auto; top: 50%; z-index: 7; }
+.scene-stage .key-catcher { z-index: 5; }
+/* The race: the scene on top, the text to type below it */
+.race-scene.scene-stage { width: 100%; height: clamp(210px, calc(100dvh - 500px), 470px); border-radius: 0; box-shadow: none; }
+.scene-rider { padding: 1px 11px 2px; border-radius: 8px; background: rgb(0 0 0 / .6); color: #fff; font: 600 1rem/1.5 var(--font-ui); } .scene-label[data-you='true'] .scene-rider { background: var(--th-silk); color: var(--th-on-silk); }
+@media (max-width: 720px) { .scene-stage { height: clamp(360px, calc(100dvh - 250px), 640px); } .scene-hud { max-width: calc(100% - 100px); gap: 6px; } .scene-hud dl { padding: 5px 11px 6px; } .scene-lives { padding: 6px 8px; } .scene-lives svg { width: 21px; height: 21px; } .scene-tool { width: 40px; height: 40px; } }
+@media (max-height: 560px) { .scene-stage { height: clamp(300px, calc(100dvh - 90px), 520px); } }
+@media (prefers-reduced-motion: reduce) { .scene-call { animation-name: call-still; } @keyframes call-still { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }

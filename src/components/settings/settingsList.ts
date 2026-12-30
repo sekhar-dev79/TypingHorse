@@ -85,6 +85,10 @@ export const settingSections: SettingSection[] = [
     { key: 'soundVolume', type: 'range', label: 'Volume', min: 0, max: 1, step: .1, show: value => `${Math.round(value * 100)}%` },
     { key: 'timeWarning', type: 'choice', label: 'Two notes before time is up', find: 'time warning', options: pick([['0', 'Off'], ['3', '3 s'], ['5', '5 s'], ['10', '10 s']]) },
   ] },
+  { id: 'games', title: 'Games', items: [
+    { key: 'gameSounds', type: 'toggle', label: 'Sounds in the 3D games', note: 'Hooves, wind and arrows. They follow the volume above.', find: 'effects audio mute' },
+    { key: 'scenery', type: 'choice', label: '3D scenery', note: 'By itself it uses as much detail as this device can draw smoothly.', find: 'graphics quality performance webgl', options: pick([['auto', 'By itself'], ['best', 'Full detail'], ['light', 'Light']]) },
+  ] },
 ];
 export const allSettings = settingSections.flatMap(section => section.items.map(item => ({ ...item, section: section.title })));
 /** Choices are text on the page. Some of them stand for numbers in the settings. */

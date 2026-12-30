@@ -67,6 +67,31 @@ export const playClick = (sound: ClickSound, volume: number, key = 'a') => { if 
 export const playError = (sound: ErrorSound, volume: number) => { if (sound !== 'off' && volume > 0) safely(ctx => errors[sound](ctx, volume)); };
 export const playWarning = (volume: number) => safely(ctx => { for (const delay of [0, .22]) tone(ctx, volume, { from: 660, length: .16, level: .2, shape: 'triangle', delay }); });
 
+export type GameSound = 'hoof' | 'leap' | 'land' | 'crash' | 'laser' | 'boom' | 'shield' | 'draw' | 'loose' | 'strike' | 'chime' | 'drop' | 'ring' | 'splash' | 'gust' | 'lantern' | 'win' | 'slip' | 'bell';
+const effects: Record<GameSound, (ctx: AudioContext, volume: number, pitch: number) => void> = {
+  hoof: (ctx, v, p) => { tone(ctx, v, { from: vary(96 * p, .1), to: 46, length: .09, level: .5 }); burst(ctx, v, { filter: 'lowpass', at: vary(620 * p, .15), length: .06, level: .34 }); },
+  leap: (ctx, v) => burst(ctx, v, { filter: 'bandpass', at: 700, q: .7, length: .24, level: .22 }),
+  land: (ctx, v) => { for (const delay of [0, .07]) { tone(ctx, v, { from: 90, to: 38, length: .16, level: .7, delay }); burst(ctx, v, { filter: 'lowpass', at: 480, length: .1, level: .5, delay }); } },
+  crash: (ctx, v) => { for (const [from, delay] of [[420, 0], [310, .05], [520, .13], [260, .21]] as const) { tone(ctx, v, { from: vary(from), to: from * .7, length: .09, level: .34, shape: 'triangle', delay }); burst(ctx, v, { filter: 'bandpass', at: from * 3, q: 2, length: .06, level: .5, delay }); } },
+  laser: (ctx, v, p) => { tone(ctx, v, { from: 1500 * p, to: 260, length: .11, level: .1, shape: 'sawtooth' }); tone(ctx, v, { from: 900 * p, to: 180, length: .09, level: .12 }); },
+  boom: (ctx, v) => { tone(ctx, v, { from: 130, to: 30, length: .5, level: .8 }); burst(ctx, v, { filter: 'lowpass', at: 900, length: .24, level: .8 }); burst(ctx, v, { filter: 'lowpass', at: 300, length: .24, level: .7, delay: .1 }); },
+  shield: (ctx, v) => { tone(ctx, v, { from: 82, to: 41, length: .6, level: .7, shape: 'sawtooth' }); burst(ctx, v, { filter: 'lowpass', at: 500, length: .24, level: 1 }); },
+  draw: (ctx, v, p) => burst(ctx, v, { filter: 'bandpass', at: 360 + 240 * p, q: 7, length: .07, level: .3 }),
+  loose: (ctx, v) => { tone(ctx, v, { from: 190, to: 120, length: .2, level: .4, shape: 'triangle' }); burst(ctx, v, { filter: 'highpass', at: 2600, length: .16, level: .16 }); },
+  strike: (ctx, v) => { tone(ctx, v, { from: 170, to: 70, length: .13, level: .8 }); burst(ctx, v, { filter: 'lowpass', at: 1500, length: .06, level: .7 }); },
+  chime: (ctx, v, p) => { for (const [part, level, delay] of [[1, .16, 0], [1.5, .1, .07], [2, .08, .14]] as const) tone(ctx, v, { from: 660 * p * part, length: .5, level, delay }); },
+  drop: (ctx, v, p) => { tone(ctx, v, { from: 140 * p, to: 58, length: .2, level: .85 }); burst(ctx, v, { filter: 'lowpass', at: 700, length: .09, level: .6 }); },
+  ring: (ctx, v, p) => { tone(ctx, v, { from: 880 * p, length: .6, level: .13 }); tone(ctx, v, { from: 1320 * p, length: .4, level: .07, delay: .05 }); },
+  splash: (ctx, v) => { burst(ctx, v, { filter: 'bandpass', at: 1100, q: .6, length: .24, level: .7 }); burst(ctx, v, { filter: 'highpass', at: 3000, length: .22, level: .3, delay: .06 }); },
+  gust: (ctx, v) => burst(ctx, v, { filter: 'bandpass', at: 420, q: .8, length: .24, level: .18 }),
+  lantern: (ctx, v, p) => { tone(ctx, v, { from: 392 * p, length: .9, level: .14 }); tone(ctx, v, { from: 784 * p, length: .5, level: .05 }); },
+  win: (ctx, v) => { for (const [index, from] of [523, 659, 784, 1047].entries()) tone(ctx, v, { from, length: .45, level: .16, shape: 'triangle', delay: index * .1 }); },
+  slip: (ctx, v) => tone(ctx, v, { from: 210, to: 140, length: .12, level: .24, shape: 'triangle' }),
+  bell: (ctx, v) => { for (const [part, level] of [[1, .2], [2.4, .1], [3.9, .05]] as const) tone(ctx, v, { from: 620 * part, length: 1.1 / part, level }); },
+};
+/** `pitch` is 1 for the usual sound. A run of good ones can climb. */
+export const playGame = (sound: GameSound, volume: number, pitch = 1) => { if (volume > 0) safely(ctx => effects[sound](ctx, volume, pitch)); };
+
 export const clickSounds: { value: ClickSound; label: string }[] = [
   { value: 'off', label: 'Silent' }, { value: 'soft', label: 'Soft key' }, { value: 'thock', label: 'Deep thock' }, { value: 'clicky', label: 'Clicky switch' }, { value: 'typewriter', label: 'Typewriter' }, { value: 'hoof', label: 'Hoofbeats' },
   { value: 'pop', label: 'Pop' }, { value: 'bubble', label: 'Bubbles' }, { value: 'wood', label: 'Wood block' }, { value: 'marimba', label: 'Marimba' }, { value: 'piano', label: 'Piano' }, { value: 'harp', label: 'Harp' }, { value: 'chip', label: 'Arcade' }, { value: 'drum', label: 'Drum kit' }, { value: 'beep', label: 'Beep' },

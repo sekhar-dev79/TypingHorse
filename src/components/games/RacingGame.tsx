@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Copy, Users } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAccount } from '../../hooks/useAccount';
@@ -13,6 +13,9 @@ import { TypingPassage } from './TypingPassage';
 import { advanceJourney, journeyAccuracy, newJourneyRun, rivalProgress } from './journeyRules';
 import { defaultRaceSettings, raceBucket, raceOrder, raceText, type RaceRound, type RaceSettings, type RaceUpdate } from './raceRules';
 import { emptyRoom, RaceRoom, type RoomState } from './raceRoom';
+import { RaceWorld } from './three/raceWorld';
+import { canDraw3D, type WorldLook } from './three/stage';
+import { Stage3D, useGameSound } from './three/Stage3D';
 
 type Phase='setup'|'lobby'|'countdown'|'playing'|'finished';
 type PlayMode='solo'|'online'|'friends';
@@ -30,7 +33,9 @@ export function RacingGame() {
   const [phase,setPhase]=useState<Phase>('setup'), [paused,setPaused]=useState(false),[feedback,setFeedback]=useState('');
   const [round,setRound]=useState<RaceRound|null>(null),[roomState,setRoomState]=useState<RoomState>({...emptyRoom});
   const [clock,setClock]=useState(Date.now());
+  const world=useRef<RaceWorld|null>(null), sound=useGameSound(), makeWorld=useCallback((look:WorldLook)=>{const scene=new RaceWorld(look);scene.sound=sound;return scene;},[sound]);
   const id=useRef(crypto.randomUUID()), room=useRef<RaceRoom|null>(null), run=useRef(newJourneyRun());
+  const run3d=useRef<RaceWorld['view']>({riders:[],running:false});
   const seenRound=useRef(''), sequence=useRef(0), finished=useRef(false), lastPublish=useRef(0), started=useRef<number|null>(null);
   const scores=useRef<{round:string;updates:Record<string,RaceUpdate>}>({round:'',updates:{}});
   if(scores.current.round!==(round?.id??''))scores.current={round:round?.id??'',updates:{}};
@@ -134,10 +139,13 @@ export function RacingGame() {
     </div></section>;
   }
   const count=round?Math.max(1,Math.ceil((round.startsAt-clock)/1000)):0;
+  const riders=[{id:id.current,name:'You',correct:s.correct,disconnected:false,wpm},...opponents.map((p,i)=>({...p,wpm:mode==='solo'?Number(pace)*[.85,1.15][i]!:p.correct/5/Math.max(.01,s.elapsed/60)}))], place3d=`You are at ${Math.round(s.correct/text.length*100)} percent, in place ${rank}.`;
+  run3d.current={running:phase==='playing',riders:riders.map((p,i)=>({id:p.id,you:i===0,share:Math.min(1,p.correct/text.length),wpm:p.wpm}))};
   return <section className="game">
     <Hud items={[{label:'Place',value:phase==='countdown'?'–':`${rank} of ${opponents.length+1}`},{label:'Speed',value:`${Math.round(wpm)} WPM`},{label:'Accuracy',value:`${accuracy.toFixed(0)}%`},{label:'Time left',value:`${Math.ceil(180-s.elapsed)} s`}]}/>
     <div className="game-stage race-stage">
-      <div className="race-field-view"><div className="race-lanes" role="img" aria-label={`You are at ${Math.round(s.correct/text.length*100)} percent, in place ${rank}.`}>{[{id:id.current,name:'You',correct:s.correct,disconnected:false,wpm},...opponents.map((p,i)=>({...p,wpm:mode==='solo'?Number(pace)*[.85,1.15][i]!:p.correct/5/Math.max(.01,s.elapsed/60)}))].map((p,i)=><div className="race-lane" key={p.id} data-you={i===0}><span>{p.name}{p.disconnected?' (left)':''}</span><i style={{'--at':p.correct/text.length} as CSSProperties}><Horse gait={gaitFor(Math.max(p.wpm,5)).id} moving={phase==='playing'&&!paused&&p.correct>0&&p.correct<text.length} tone={i===0?'lead':'pace'}/></i></div>)}</div>{phase==='countdown'&&<div className="race-count" role="status"><strong key={count}>{count}</strong></div>}</div>
+      <div className="race-field-view">{canDraw3D()?<><p className="visually-hidden">{place3d}</p><Stage3D make={makeWorld} world={world} running={!paused} expand={false} className="race-scene" onFrame={()=>{const run=run3d.current;if(world.current)world.current.view=run;}}>{riders.map(p=><div className="scene-label" key={p.id} data-anchor={`rider-${p.id}`} data-you={p.id===id.current}><span className="scene-rider">{p.name}{p.disconnected?' (left)':''}</span></div>)}</Stage3D></>
+        :<div className="race-lanes" role="img" aria-label={place3d}>{riders.map((p,i)=><div className="race-lane" key={p.id} data-you={i===0}><span>{p.name}{p.disconnected?' (left)':''}</span><i style={{'--at':p.correct/text.length} as CSSProperties}><Horse gait={gaitFor(Math.max(p.wpm,5)).id} moving={phase==='playing'&&!paused&&p.correct>0&&p.correct<text.length} tone={i===0?'lead':'pace'}/></i></div>)}</div>}{phase==='countdown'&&<div className="race-count" role="status"><strong key={count}>{count}</strong></div>}</div>
       {paused?<PauseCover onResume={()=>setPaused(false)}/>:<div className="race-passage"><TypingPassage text={text} offset={s.correct} enabled={phase==='playing'} onKey={type} feedback={feedback} label="Race text"/></div>}
     </div>
     <GameActions paused={paused} onPause={mode==='solo'&&phase==='playing'?()=>setPaused(!paused):undefined} onEnd={()=>phase==='countdown'?leave():end(true)} end={phase==='countdown'?'Cancel':'Stop the race'}/>

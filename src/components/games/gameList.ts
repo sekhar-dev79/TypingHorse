@@ -1,8 +1,14 @@
 import { gameNames, type GameRoute } from '../../app/routes';
 
 export type GameSkill = 'Speed' | 'Accuracy' | 'Memory' | 'Real work';
-export interface GameInfo { id: GameRoute; title: string; skill: GameSkill; does: string; length: string; easy?: boolean }
+export interface GameInfo { id: GameRoute; title: string; skill: GameSkill; does: string; length: string; easy?: boolean; /** Played in a 3D scene. */ solid?: boolean }
 const list: Omit<GameInfo, 'title'>[] = [
+  { id: 'ride', skill: 'Speed', does: 'Gallop through the countryside and jump a fence with every word.', length: 'As far as you get', solid: true },
+  { id: 'comet', skill: 'Speed', does: 'Shoot down the rocks before they reach the planet.', length: '2–4 min', solid: true },
+  { id: 'bullseye', skill: 'Accuracy', does: 'Ten arrows. The cleaner you type, the closer they land.', length: '2 min', solid: true, easy: true },
+  { id: 'tower', skill: 'Accuracy', does: 'Stack floors into the clouds. Every slip pushes one off centre.', length: 'As high as you get', solid: true, easy: true },
+  { id: 'flight', skill: 'Speed', does: 'Your typing keeps the glider in the air, ring after ring.', length: '1–3 min', solid: true },
+  { id: 'lanterns', skill: 'Memory', does: 'Remember the glowing words, then set the lanterns free.', length: '3 min', solid: true },
   { id: 'jump', skill: 'Speed', does: 'Type the word before the fence, and the horse clears it.', length: '1 min' },
   { id: 'race', skill: 'Speed', does: 'Race steady horses, strangers or your friends.', length: '1–3 min' },
   { id: 'reflex', skill: 'Speed', does: 'Catch falling keys and words before they reach the middle.', length: '1 min', easy: true },
