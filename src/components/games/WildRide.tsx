@@ -27,7 +27,7 @@ export function WildRide() {
       if (event.type === 'jump') { sound('leap'); if (event.hurdle.choices[event.hurdle.picked!]!.bonus) shout('Golden shoe!'); }
       if (event.type === 'crash') { scene.crash(event.hurdle); shout(run.shoes ? 'Fence down' : 'Out of shoes', true); }
       if (event.type === 'bell') { sound('bell'); shout(`${event.metres.toLocaleString()} metres`); }
-      if (event.type === 'over') setTimeout(finish, 900);
+      if (event.type === 'over') game.finishSoon(900);
       draw();
     }
     scene.view = { at: run.at, speed: (run.at - before) / Math.max(.001, dt), side: rideSide(run), hurdles: run.hurdles, stumble: run.stumble };
@@ -38,7 +38,7 @@ export function WildRide() {
   const run = ride.current;
   if (game.phase === 'finished' && run) {
     const missed = run.goes.filter(go => go.errors || !go.done), seconds = game.seconds(), wpm = run.goes.filter(go => go.done).reduce((sum, go) => sum + go.word.length + 1, 0) / 5 / Math.max(.05, seconds / 60), higher = rideLevels[rideLevels.indexOf(info) + 1];
-    return <SessionReport title={run.at >= 1000 ? 'What a ride!' : run.cleared ? 'Back in the stable' : 'Thrown at the first fence'} subtitle={`Wild Ride · ${info.label}`}
+    return <SessionReport title={run.at >= 1000 ? 'What a ride!' : run.cleared ? 'Back in the stable' : 'No clean jumps yet'} subtitle={`Wild Ride · ${info.label}`}
       gameData={{ game: 'Wild Ride', outcome: run.over ? 'completed' : 'stopped', passed: run.cleared >= 12, level, score: run.score, activeSeconds: seconds, records: run.goes, ...wordRecord(run.goes, new Set(openMistakes(progress.sessions).map(entry => entry.word))) }}
       metrics={[{ label: 'Score', value: run.score.toLocaleString() }, { label: 'Distance', value: `${Math.round(run.at).toLocaleString()} m` }, { label: 'Fences cleared', value: run.cleared }]}
       details={[{ label: 'Speed over the ride', value: `${Math.round(wpm)} words a minute` }, { label: 'Golden shoes', value: run.golden }, { label: 'Longest clean row', value: run.bestStreak }, { label: 'Wrong keys', value: run.errors }, { label: 'Time in the saddle', value: `${seconds.toFixed(0)} s` }]}

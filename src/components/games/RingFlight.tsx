@@ -24,7 +24,7 @@ export function RingFlight() {
   function frame(dt: number) {
     const scene = world.current, run = flight.current; if (!scene) return;
     if (!run || game.phase !== 'playing') { glide.current += dt * 5; scene.view = { typed: glide.current, length: 1e6, height: .6, pace: 1, slip: false, rings: [], splash: false, landed: false }; return; }
-    if (advanceFlight(run, dt) === 'splash') { sound('splash'); shout('Down in the water', true); setTimeout(game.finish, 2600); draw(); }
+    if (advanceFlight(run, dt) === 'splash') { sound('splash'); shout('Down in the water', true); game.finishSoon(2600); draw(); }
     if (run.height < .28 && !warned.current && !run.over) { warned.current = true; shout('Type faster to climb', true); } if (run.height > .5) warned.current = false;
     scene.view = { typed: run.typed, length: run.text.length, height: run.height, pace: run.pace, slip: run.slip, rings: run.rings, splash: run.over && !run.landed, landed: run.landed };
     const gauge = document.getElementById('flight-height'); if (gauge) gauge.style.setProperty('--high', String(run.height));
@@ -33,7 +33,7 @@ export function RingFlight() {
     const run = flight.current; if (!run || !game.active) return; const result = pressFlight(run, key); if (!result) return;
     if (result === 'wrong') sound('slip');
     if (result === 'ring') { const kind = run.rings[run.rings.length - 1]!, index = run.rings.length - 1; setTimeout(() => { world.current?.ring(index, kind); sound('ring', kind === 'gold' ? 1 + Math.min(6, index) * .06 : .7); }, 260); }
-    if (result === 'landed') { sound('win'); shout('Safe at the island'); setTimeout(game.finish, 2600); }
+    if (result === 'landed') { sound('win'); shout('Safe at the island'); game.finishSoon(2600); }
     draw();
   }
   const run = flight.current;

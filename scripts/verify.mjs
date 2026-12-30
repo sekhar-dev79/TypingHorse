@@ -16,7 +16,7 @@ try {
     await fs.mkdir(path.dirname(path.join(temporary, `${file}.js`)), { recursive: true });
     await fs.writeFile(path.join(temporary, `${file}.js`), output);
   }
-  const { advanceCaret, typingScrollTarget, caretGeometry, caretMotionDuration } = await import(pathToFileURL(path.join(temporary, 'utils/caretGeometry.js')));
+  const { advanceCaret, typingScrollTarget, caretGeometry, caretMotionDuration, placeInText } = await import(pathToFileURL(path.join(temporary, 'utils/caretGeometry.js')));
   assert.equal(typingScrollTarget(4, 4, 54, 3), 0, 'first row stays in place');
   assert.equal(typingScrollTarget(58, 4, 54, 3), 0, 'second row stays in place');
   assert.equal(typingScrollTarget(112, 4, 54, 3), 54, 'third row immediately moves into the second slot');
@@ -43,13 +43,15 @@ try {
   assert.equal(caretMotionDuration('high', -300, 0, 20, 30), 0, 'restart and large selection jumps must not sweep across the row');
   assert.equal(caretMotionDuration('high', 20, 48, 20, 30), 0, 'new rows must not animate diagonally');
   assert.equal(caretMotionDuration('high', 20, 0, 20, 30, true), 0, 'layout corrections and reduced motion must snap');
-  const container = {left:100, top:50, width:600, height:150};
-  const character = {left:140, top:70, width:20, height:48};
-  const caret = caretGeometry(container, character, 4, 120, 2, 1, 28, false);
+  const container = { getBoundingClientRect: () => ({ left: 100, top: 50, width: 600, height: 150 }), closest: () => null, scrollLeft: 4, scrollTop: 120, clientLeft: 2, clientTop: 1 };
+  const character = { getBoundingClientRect: () => ({ left: 140, top: 70, width: 20, height: 48 }) };
+  const caret = caretGeometry(placeInText(container, character), 28, false);
   assert.equal(caret.x, 42, 'caret accounts for scrolling and the padding-box origin');
   assert.equal(caret.height, 28 * 1.15, 'caret height follows the font, not the line spacing');
   assert.equal(caret.y + caret.height/2, 70 - 50 - 1 + 120 + 24, 'caret stays centered on the text line');
-  assert.equal(caretGeometry(container, character, 4, 120, 2, 1, 28, true).x, 62, 'end-of-word caret sits after the last character');
+  assert.equal(caretGeometry(placeInText(container, character), 28, true).x, 62, 'end-of-word caret sits after the last character');
+  const turned = { ...container, closest: () => ({}) }, word = { offsetLeft: 30, offsetTop: 96, offsetParent: turned }, letter = { offsetLeft: 12, offsetTop: 0, offsetWidth: 14, offsetHeight: 48, offsetParent: word };
+  assert.deepEqual(placeInText(turned, letter), { left: 42, top: 96, width: 14, height: 48 }, 'on a page turned by a twist the caret follows the layout, not the screen');
   const { createSkillRound, firstDifference, rhythmGrade } = await import(pathToFileURL(path.join(temporary, 'components/games/skillRounds.js')));
   const repairs = createSkillRound('proofreader', 'normal');
   assert.equal(repairs.length, 8);

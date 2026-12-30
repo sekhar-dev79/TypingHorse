@@ -3,9 +3,10 @@ import { typingFont, type Settings } from '../../core/settingsStore';
 import { playClick, playError } from '../../core/SoundEngine';
 import { isShortcut, type EngineState } from '../../core/TypingEngine';
 import type { Twist } from '../../data/twists';
-import { typingScrollTarget } from '../../utils/caretGeometry';
+import { placeInText, typingScrollTarget } from '../../utils/caretGeometry';
 import { Caret } from './Caret';
 import { adaptKey, restarts, watchShift } from './keyInput';
+import { finishLetter, onTouch, readTyped, SENTINEL } from './typedText';
 import { useSpokenWords } from './useSpokenWords';
 import { Word } from './Word';
 
@@ -23,13 +24,12 @@ interface TypingDisplayProps {
 }
 
 // Phone keyboards report Backspace only when there is something to delete.
-const SENTINEL = '\u200b';
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const selectorFor = (word: number, char: number, length: number) => length && char < length ? `[data-word-index="${word}"] > span:nth-child(${char + 1})` : `[data-word-index="${word}"]${length ? ' > span:last-child' : ''}`;
 
 export function TypingDisplay({ state, processKey, onQuickRestart, settings, label = 'Type the text shown. Escape starts again.', twists = [], language = 'en', pace = null, onCapsLock }: TypingDisplayProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const mobileRef = useRef<HTMLInputElement>(null);
+  const fieldRef = useRef<HTMLInputElement>(null);
   const scrollTarget = useRef(0);
   const slide = useRef({ target: 0, frame: 0, at: 0 });
   const [windowStart, setWindowStart] = useState(0);
@@ -44,8 +44,7 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings, lab
   const everyLine = settings.showAllLines && !tape && state.words.length <= 220;
   useSpokenWords(state, twists.some(twist => twist.kind === 'voice'), language, settings.soundVolume);
   const focusTyping = useCallback(() => {
-    const target = window.matchMedia('(pointer: coarse)').matches ? mobileRef.current : containerRef.current;
-    target?.focus({ preventScroll: true });
+    fieldRef.current?.focus({ preventScroll: true });
     activate();
   }, [activate]);
 
@@ -80,7 +79,7 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings, lab
       const again = restarts(event, settings.restartKey, state.isStarted);
       if (event.key === 'Tab' && !again) return;
       const target = event.target as HTMLElement | null;
-      if (containerRef.current?.contains(target) || target === mobileRef.current) return;
+      if (containerRef.current?.contains(target) || target === fieldRef.current) return;
       // Typing never steals keys from menus, settings, links, or editable fields.
       if (document.querySelector('[role="dialog"], [data-dropdown-open="true"]')) return;
       if (again) {
@@ -90,12 +89,16 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings, lab
       if (target?.closest('input, textarea, select, [contenteditable="true"], [role="combobox"]')) return;
       // A letter typed after choosing an option starts the run; Space and Enter still press the button.
       if (target?.closest('button, a, summary') && (event.key === ' ' || event.key.length > 1)) return;
+      if (event.key.length > 1 && event.key !== 'Backspace' && event.key !== 'Dead') return;
       focusTyping();
-      handleKeyDown(event); // Preserve the first character used to resume.
+      if (event.key === 'Dead') return;
+      // The first key counts once: here, and not again in the field that now has the focus.
+      event.preventDefault();
+      handleKeyDown(event);
     };
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (!containerRef.current?.contains(target) && target !== mobileRef.current) deactivate();
+      if (!containerRef.current?.contains(target) && target !== fieldRef.current) deactivate();
     };
     window.addEventListener('keydown', resumeFromKeyboard);
     window.addEventListener('keyup', watchShift);
@@ -114,7 +117,8 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings, lab
   }, [state.totalTyped, state.lastKeyCorrect, settings.errorSound, settings.soundVolume, state.isStarted]);
 
   useEffect(() => {
-    containerRef.current?.focus({ preventScroll: true });
+    // On a phone the keyboard waits for a tap.
+    (onTouch() ? containerRef : fieldRef).current?.focus({ preventScroll: true });
     activate();
   }, [activate]);
 
@@ -122,9 +126,9 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings, lab
   function moveTape(container: HTMLElement, jump: boolean) {
     const word = container.querySelector<HTMLElement>(`[data-word-index="${state.currentWordIndex}"]`), moving = slide.current;
     if (!word) return;
-    const letter = settings.scrollStyle === 'letter' ? word.children[state.currentCharIndex] ?? word.lastElementChild ?? word : word, box = letter.getBoundingClientRect();
+    const letter = settings.scrollStyle === 'letter' ? word.children[state.currentCharIndex] ?? word.lastElementChild ?? word : word, box = placeInText(container, letter as HTMLElement);
     const past = settings.scrollStyle === 'letter' && state.currentCharIndex >= word.children.length ? box.width : 0;
-    moving.target = Math.max(0, box.left + past - container.getBoundingClientRect().left + container.scrollLeft - container.clientWidth * settings.scrollMargin / 100);
+    moving.target = Math.max(0, box.left + past - container.clientWidth * settings.scrollMargin / 100);
     if (jump || !settings.smoothLineScroll || calm()) { cancelAnimationFrame(moving.frame); moving.frame = 0; container.scrollLeft = moving.target; return; }
     if (moving.frame) return;
     let position = container.scrollLeft;
@@ -162,7 +166,7 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings, lab
     const word = container.querySelector<HTMLElement>(`[data-word-index="${state.currentWordIndex}"]`);
     if (!word) return;
     const lineHeight = parseFloat(getComputedStyle(container).lineHeight);
-    const contentTop = (element: HTMLElement) => element.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+    const contentTop = (element: HTMLElement) => placeInText(container, element).top;
     if (rebase.current) {
       const anchor = container.querySelector<HTMLElement>(`[data-word-index="${rebase.current.index}"]`);
       const delta = anchor ? contentTop(anchor) - rebase.current.top : 0;
@@ -185,8 +189,8 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings, lab
     } else if (state.currentWordIndex - renderStart > 96) {
       const earlier = container.querySelector<HTMLElement>(`[data-word-index="${state.currentWordIndex - 40}"]`);
       if (earlier) {
-        const rowTop = earlier.getBoundingClientRect().top;
-        const rowStart = Array.from(container.querySelectorAll<HTMLElement>('[data-word-index]')).find(item => Math.abs(item.getBoundingClientRect().top - rowTop) < 1);
+        const rowTop = contentTop(earlier);
+        const rowStart = Array.from(container.querySelectorAll<HTMLElement>('[data-word-index]')).find(item => Math.abs(contentTop(item) - rowTop) < 1);
         if (rowStart) {
           rebase.current = { index: state.currentWordIndex, top: contentTop(word), scroll: container.scrollTop };
           setWindowStart(Number(rowStart.dataset.wordIndex));
@@ -206,22 +210,31 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings, lab
     maxWidth: settings.textWidth && !tape ? `${settings.textWidth}ch` : undefined,
     fontFamily: typingFont(settings),
   };
+  // What arrives through the hidden field: phone keyboards, and letters made with an accent key.
+  const typed = (key: string) => {
+    if (ended) return;
+    if (key.length === 1 && key !== '\n') playClick(settings.clickSound, settings.soundVolume, key);
+    processKey(new KeyboardEvent('keydown', { key }));
+  };
   const sight = twists.find(twist => twist.kind === 'sight')?.id ?? (twists.some(twist => twist.id === 'dictate') ? 'dictate' : undefined);
   return (
     <div className="typing-frame" data-look={twists.find(twist => twist.kind === 'look')?.id} data-paused={settings.focusHint && !isFocused && !ended}>
       {settings.focusHint && !isFocused && !ended && (
         <button type="button" tabIndex={-1} className="focus-overlay" onClick={focusTyping}><span>Type or tap here to ride on</span></button>
       )}
-      <input ref={mobileRef} className="mobile-typing-input" aria-label="Type here" onFocus={activate} onBlur={deactivate} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" defaultValue={SENTINEL}
-        onKeyDown={event => { if (event.key === 'Backspace' || event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); handleKeyDown(event.nativeEvent); } }}
-        onInput={event => {
-          activate();
-          const input = event.currentTarget, value = input.value;
-          input.value = SENTINEL;
-          if (!value.includes(SENTINEL) && !value) processKey(new KeyboardEvent('keydown', { key: 'Backspace' }));
-          else for (const key of value.replace(SENTINEL, '')) { playClick(settings.clickSound, settings.soundVolume, key); processKey(new KeyboardEvent('keydown', { key })); }
-        }} />
-      <div ref={containerRef} tabIndex={0} role="textbox" aria-label={label} aria-multiline="true" className="typing-area" style={area}
+      <input ref={fieldRef} className="mobile-typing-input" aria-label={label} onFocus={activate} onBlur={deactivate} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" defaultValue={SENTINEL}
+        onPaste={event => event.preventDefault()}
+        onKeyDown={event => {
+          const { key, nativeEvent } = event;
+          watchShift(nativeEvent);
+          if (key === 'Backspace' || key === 'Escape' || key === 'Tab' || key === 'Enter') { if (key !== 'Tab' || restarts(nativeEvent, settings.restartKey, state.isStarted)) event.preventDefault(); handleKeyDown(nativeEvent); return; }
+          onCapsLock?.(event.getModifierState('CapsLock'));
+          if (onTouch() || key.length !== 1 || nativeEvent.isComposing || isShortcut(nativeEvent)) return;
+          event.preventDefault(); handleKeyDown(nativeEvent);
+        }}
+        onInput={event => { activate(); readTyped(event.currentTarget, (event.nativeEvent as InputEvent).isComposing, typed); }}
+        onCompositionEnd={event => finishLetter(event.currentTarget, typed)} />
+      <div ref={containerRef} tabIndex={-1} role="group" aria-label="The text to type" className="typing-area" style={area}
         onKeyDown={event => { watchShift(event.nativeEvent); handleKeyDown(event.nativeEvent); }} onFocus={activate} onClick={focusTyping} onBlur={deactivate}
         data-typing-area data-tape={tape || undefined} data-running={state.isStarted || undefined} data-sight={sight} data-blind={settings.blindMode || undefined} data-typed={settings.typedEffect} data-colourful={settings.colourful || undefined} data-hide-extra={settings.hideExtra || undefined} data-highlight={settings.highlightWord || undefined} data-look-ahead={settings.lookAhead}>
         {settings.caretStyle !== 'none' && <Caret key={state.revision}

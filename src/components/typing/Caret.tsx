@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { advanceCaret, caretGeometry, caretMotionDuration } from '../../utils/caretGeometry';
+import { advanceCaret, caretGeometry, caretMotionDuration, placeInText } from '../../utils/caretGeometry';
 import type { CaretSmoothness, CaretStyle } from '../../core/settingsStore';
 
 interface CaretProps {
@@ -46,9 +46,7 @@ export function Caret({ targetSelector, isActive, isAfterChar = false, caretStyl
       const { targetSelector, isActive, isAfterChar, caretSmoothness } = config.current;
       const target = container.querySelector<HTMLElement>(targetSelector);
       if (!target || !isActive) { caret.style.opacity = '0'; visible = false; cancelAnimationFrame(frame); frame = 0; return; }
-      const box = container.getBoundingClientRect();
-      const rect = target.getBoundingClientRect();
-      const { x, y, width, height } = caretGeometry(box, rect, container.scrollLeft, container.scrollTop, container.clientLeft, container.clientTop, parseFloat(getComputedStyle(target).fontSize), isAfterChar);
+      const { x, y, width, height } = caretGeometry(placeInText(container, target), parseFloat(getComputedStyle(target).fontSize), isAfterChar);
       if (![x,y,width,height].every(Number.isFinite)) return;
       caret.style.setProperty('--caret-width', `${width}px`);
       caret.style.setProperty('--caret-height', `${height}px`);

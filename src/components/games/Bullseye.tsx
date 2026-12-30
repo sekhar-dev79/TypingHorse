@@ -1,21 +1,24 @@
 import { useCallback, useRef, useState } from 'react';
+import { useAccount } from '../../hooks/useAccount';
 import type { Gait } from '../../lib/gaits';
+import { openWords } from '../../lib/mistakes';
 import { SessionReport } from '../results/SessionReport';
 import { Segmented } from '../ui/Segmented';
 import { ARROWS, bowLevels, bowLines, bowTotal, scoreArrow, steadySeconds, type Arrow } from './bowRules';
 import { GameActions, GameCover, KeyCatcher, PauseCover, RoundReview, useGame } from './gameKit';
+import { lineGoes, wordRecord, type WordGo } from './gameWords';
 import { BowWorld } from './three/bowWorld';
 import type { WorldLook } from './three/stage';
 import { SceneHud, SceneLine, Stage3D, useCall, useGameSound } from './three/Stage3D';
 
-const fresh = (lines: string[]) => ({ lines, typed: 0, errors: 0, seconds: 0, keys: 0, wrong: 0, slip: false, arrows: [] as Arrow[], done: false });
+const fresh = (lines: string[]) => ({ lines, typed: 0, errors: 0, seconds: 0, keys: 0, wrong: 0, slip: false, arrows: [] as Arrow[], slips: new Set<number>(), goes: [] as WordGo[] });
 const calls: Record<number, string> = { 10: 'Gold!', 9: 'Nine', 8: 'Eight', 7: 'Seven', 6: 'Six', 5: 'Five', 4: 'Four', 3: 'Three', 2: 'Two', 1: 'One', 0: 'Missed' };
 
 export function Bullseye() {
-  const [level, setLevel] = useState<Gait>('trot'), info = bowLevels.find(item => item.id === level)!, game = useGame('Bullseye', { level }), sound = useGameSound(), { call, shout, hush } = useCall();
+  const { progress } = useAccount(), book = useRef<ReadonlySet<string>>(new Set()), [level, setLevel] = useState<Gait>('trot'), info = bowLevels.find(item => item.id === level)!, game = useGame('Bullseye', { level }), sound = useGameSound(), { call, shout, hush } = useCall();
   const world = useRef<BowWorld | null>(null), round = useRef(fresh([])), [, repaint] = useState(0), draw = () => repaint(value => value + 1);
   const make = useCallback((look: WorldLook) => { const scene = new BowWorld(look, info.metres); scene.onStrike = () => { const last = round.current.arrows[round.current.arrows.length - 1]; if (!last) return; sound(last.rings ? 'strike' : 'gust'); if (last.rings >= 10) sound('chime', last.inner ? 1.25 : 1); shout(last.inner ? 'Dead centre!' : calls[last.rings]!, last.rings < 5); }; return scene; }, [info.metres, sound, shout]);
-  function start() { round.current = fresh(bowLines(info.letters)); world.current?.reset(); hush(); game.start(); }
+  function start() { book.current = openWords(progress.sessions); round.current = fresh(bowLines(info.letters)); world.current?.reset(); hush(); game.start(); }
   function frame(dt: number) {
     const run = round.current, scene = world.current; if (!scene) return; if (game.phase !== 'playing') { scene.view = { draw: 0, slips: 0, tired: 0 }; return; }
     const line = run.lines[run.arrows.length]; if (!line) return; if (run.typed) run.seconds += dt;
@@ -23,16 +26,16 @@ export function Bullseye() {
   }
   function type(key: string) {
     const run = round.current, line = run.lines[run.arrows.length]; if (!game.active || !line || key.length !== 1) return; world.current?.ready(); run.keys++;
-    if (key !== line[run.typed]) { run.errors++; run.wrong++; run.slip = true; sound('slip'); draw(); return; }
+    if (key !== line[run.typed]) { run.errors++; run.wrong++; run.slips.add(run.typed); run.slip = true; sound('slip'); draw(); return; }
     run.typed++; run.slip = false; if (run.typed % 3 === 1) sound('draw', run.typed / line.length);
-    if (run.typed === line.length) { const arrow = scoreArrow(line, run.errors, run.seconds, info.wpm); run.arrows.push(arrow); run.typed = 0; run.errors = 0; run.seconds = 0; world.current?.shoot(arrow); sound('loose'); if (run.arrows.length === ARROWS) setTimeout(game.finish, 2600); }
+    if (run.typed === line.length) { const arrow = scoreArrow(line, run.errors, run.seconds, info.wpm); run.arrows.push(arrow); run.goes.push(...lineGoes(line, run.slips)); run.slips.clear(); run.typed = 0; run.errors = 0; run.seconds = 0; world.current?.shoot(arrow); sound('loose'); if (run.arrows.length === ARROWS) game.finishSoon(2600); }
     draw();
   }
   const run = round.current, total = bowTotal(run.arrows);
   if (game.phase === 'finished') {
     const complete = run.arrows.length === ARROWS, seconds = run.arrows.reduce((sum, arrow) => sum + arrow.seconds, 0), wpm = run.arrows.reduce((sum, arrow) => sum + arrow.line.length, 0) / 5 / Math.max(.02, seconds / 60), higher = bowLevels[bowLevels.indexOf(info) + 1], inner = run.arrows.filter(arrow => arrow.inner).length;
     return <SessionReport title={!complete ? 'Practice stopped' : total >= 95 ? 'A master archer' : total >= 80 ? 'Fine shooting' : 'Ten arrows shot'} subtitle={`Bullseye · ${info.label}`}
-      gameData={{ game: 'Bullseye', outcome: complete ? 'completed' : 'stopped', passed: total >= 80, level, score: total, activeSeconds: seconds, wpm, accuracy: run.keys ? (run.keys - run.wrong) / run.keys * 100 : 100, records: run.arrows }}
+      gameData={{ game: 'Bullseye', outcome: complete ? 'completed' : 'stopped', passed: total >= 80, level, score: total, activeSeconds: seconds, wpm, accuracy: run.keys ? (run.keys - run.wrong) / run.keys * 100 : 100, records: run.arrows, ...wordRecord(run.goes, book.current) }}
       metrics={[{ label: 'Score', value: `${total} of ${ARROWS * 10}` }, { label: 'Golds', value: run.arrows.filter(arrow => arrow.rings === 10).length, note: `${inner} dead centre` }, { label: 'Speed', value: `${Math.round(wpm)} WPM` }]}
       details={[{ label: 'Distance', value: info.label }, { label: 'Lines without a slip', value: run.arrows.filter(arrow => !arrow.errors).length }, { label: 'Wrong keys', value: run.wrong }, { label: 'Time with the bow drawn', value: `${seconds.toFixed(1)} s` }]}
       actions={<><button className="primary-button" onClick={start}>Shoot again</button>{total >= 90 && higher && <button className="secondary-button" onClick={() => { setLevel(higher.id); game.setup(); }}>Step back to {higher.label}</button>}<button className="text-button" onClick={game.setup}>Change the distance</button></>}>

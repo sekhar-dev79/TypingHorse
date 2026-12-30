@@ -21,7 +21,7 @@ export function SkyTower() {
     for (const event of events) {
       if (event.type === 'floor') { world.current?.drop(run.floors[run.floors.length - 1]!, event.clean); slip.current = false; if (event.late) { shout('Too slow, it dropped crooked', true); sound('slip'); } else if (event.clean && run.clean > 0 && run.clean % 10 === 0) { shout(`${run.clean} perfect floors`); sound('chime', 1.1); } }
       if (event.type === 'landmark') { shout(`Taller than ${event.name}`); sound('win'); }
-      if (event.type === 'fall') { const way = Math.sign(run.lean); setTimeout(() => { world.current?.topple(way); sound('crash'); }, 420); shout('Over it goes!', true); setTimeout(game.finish, 2900); }
+      if (event.type === 'fall') { const way = Math.sign(run.lean); setTimeout(() => { world.current?.topple(way); sound('crash'); }, 420); shout('Over it goes!', true); game.finishSoon(2900); }
     }
   }
   function frame(dt: number) { const run = tower.current, scene = world.current; if (!scene) return; if (!run || game.phase !== 'playing') return; const events = advanceTower(run, dt); if (events.length) { show(events); draw(); } scene.view = { floors: run.floors, share: 1 - run.left / run.total, errors: run.errors, lean: run.lean }; const bar = document.getElementById('crane-time'); if (bar) bar.style.setProperty('--left', String(Math.max(0, run.left / run.total))); }

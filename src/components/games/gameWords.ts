@@ -24,3 +24,8 @@ export function wordRecord(goes: readonly WordGo[], book: ReadonlySet<string>) {
   const rows = (map: Map<string, number>) => [...map].map(([word, count]) => ({ word, count }));
   return { missedWords: rows(missed), clearedWords: rows(cleared) };
 }
+
+/** The words of a typed line. `slips` holds the places in it where a wrong key was pressed. */
+export function lineGoes(line: string, slips: ReadonlySet<number>): WordGo[] {
+  return [...line.matchAll(/[A-Za-z']+/g)].map(match => ({ word: match[0], errors: [...slips].filter(at => at >= match.index && at < match.index + match[0].length).length, done: true }));
+}

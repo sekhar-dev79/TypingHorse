@@ -52,7 +52,7 @@ export function Stage3D<W extends World>({ make, world, running, onFrame, childr
   return <div className={`game-stage scene-stage ${className}`} ref={frame} data-dark={dark} data-large={large}>
     {state !== 'none' && <canvas key={attempt} ref={canvas} aria-hidden="true"/>}
     {state === 'loading' && <p className="scene-wait" role="status">Building the scene…</p>}
-    {state === 'none' ? <div className="game-cover"><h2>This browser cannot draw 3D</h2><p>Turn on hardware acceleration in its settings, or pick one of the other games. They all work without it.</p></div> : <div className="scene-over" style={{ fontFamily: typingFont(settings) }}>{state === 'ready' && children}</div>}
+    {state === 'none' ? <div className="game-cover"><h2>This browser cannot draw 3D</h2><p>Turn on hardware acceleration in its settings, or play one of the quick drills. They all work without it.</p></div> : <div className="scene-over" style={{ fontFamily: typingFont(settings) }}>{state === 'ready' && children}</div>}
     {state !== 'none' && <div className="scene-tools">
       <button type="button" className="scene-tool" aria-pressed={settings.gameSounds} aria-label="Sounds" title={settings.gameSounds ? 'Turn the sounds off' : 'Turn the sounds on'} onClick={() => updateSettings({ gameSounds: !settings.gameSounds })}>{settings.gameSounds ? <Volume2 size={19}/> : <VolumeX size={19}/>}</button>
       {expand && document.fullscreenEnabled && <button type="button" className="scene-tool" aria-pressed={large} aria-label="Full screen" title={large ? 'Leave full screen' : 'Full screen'} onClick={toggleLarge}>{large ? <Minimize2 size={19}/> : <Maximize2 size={19}/>}</button>}

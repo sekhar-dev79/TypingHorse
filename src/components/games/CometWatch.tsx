@@ -23,7 +23,7 @@ export function CometWatch() {
       if (event.type === 'hit') { scene.explode(event.rock, true); sound('shield'); shout(run.shields ? 'Shield hit' : 'Shields down', true); }
       if (event.type === 'wave') { sound('chime', .8); shout(event.wave === WAVES ? 'Last wave' : `Wave ${event.wave}`); }
       if (event.type === 'won') { sound('win'); shout('The planet is safe'); }
-      if (event.type === 'won' || event.type === 'lost') setTimeout(game.finish, 1400);
+      if (event.type === 'won' || event.type === 'lost') game.finishSoon(1400);
       draw();
     }
     scene.view = run; if (run.rocks.length !== before) draw();
