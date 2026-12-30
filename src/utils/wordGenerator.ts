@@ -2,7 +2,7 @@ import { WORD_LIST } from '../data/words';
 import { passages } from '../data/passages';
 import type { DrillFocus } from '../lib/focus';
 
-export type TextType = 'words' | 'sentences' | 'punctuation' | 'numbers' | 'alphanumeric' | 'code' | 'smart' | 'custom';
+export type TextType = 'words' | 'sentences' | 'punctuation' | 'numbers' | 'alphanumeric' | 'code' | 'smart' | 'mistakes' | 'custom' | 'doubles' | 'longwords' | 'madeup' | 'symbols' | 'hex' | 'binary' | 'network' | 'morse';
 
 const below = (limit: number) => Math.floor(Math.random() * limit);
 const pick = <T,>(list: readonly T[]): T => list[below(list.length)]!;
@@ -140,6 +140,36 @@ export function generateSmart(count: number, pool: readonly string[], focus: Dri
   return words;
 }
 
+/** Each word that went wrong, met three times, with easy words between and others that share its hard part. */
+export function generateMistakes(count: number, pool: readonly string[], focus: DrillFocus): string[] {
+  const own = focus.words ?? [];
+  if (!own.length) return generateSmart(count, pool, focus);
+  const easy = pool.filter(word => word.length > 1 && word.length < 6).slice(0, 200), words: string[] = [];
+  const kin = new Map(own.map(word => {
+    const parts = Array.from({ length: Math.max(0, word.length - 2) }, (_, index) => word.slice(index, index + 3).toLowerCase());
+    return [word, pool.filter(other => other !== word && other.length < 12 && parts.some(part => part.length === 3 && other.includes(part))).slice(0, 30)] as const;
+  }));
+  for (let round = 0; words.length < count; round++) {
+    const start = round * 4 % own.length, group = Array.from({ length: Math.min(4, own.length) }, (_, index) => own[(start + index) % own.length]!);
+    for (let pass = 0; pass < 3; pass++) for (const word of group) {
+      words.push(word);
+      const related = kin.get(word)!;
+      if (pass === 1 && related.length) words.push(pick(related)); else if (easy.length && Math.random() < .5) words.push(pick(easy));
+    }
+  }
+  return words.slice(0, count);
+}
+
+const starts = 'b bl br c ch cl cr d dr f fl fr g gl gr h j k l m n p pl pr qu r s sh sl sm sp st str t th tr v w'.split(' '), middles = 'a e i o u ai ea ee oa oo ou'.split(' '), ends = 'b ck d f g l ll m n nd ng nk nt p r rk rn rt sh sk st t th x'.split(' ');
+/** Words that sound English and mean nothing, so nobody can guess ahead. */
+export const generateMadeUp = (count: number) => Array.from({ length: count }, () => Array.from({ length: 1 + below(2) }, () => pick(starts) + pick(middles)).join('') + pick(ends));
+const codeText = (characters: string, length: () => number) => (count: number) => Array.from({ length: count }, () => Array.from({ length: length() }, () => pick([...characters])).join(''));
+const morse: Record<string, string> = { a: '.-', b: '-...', c: '-.-.', d: '-..', e: '.', f: '..-.', g: '--.', h: '....', i: '..', j: '.---', k: '-.-', l: '.-..', m: '--', n: '-.', o: '---', p: '.--.', q: '--.-', r: '.-.', s: '...', t: '-', u: '..-', v: '...-', w: '.--', x: '-..-', y: '-.--', z: '--..' };
+export const toMorse = (word: string) => [...word.toLowerCase()].map(letter => morse[letter] ?? '').filter(Boolean).join('/');
+const from = (pool: readonly string[], fits: (word: string) => boolean) => { const own = pool.filter(fits); return own.length >= 25 ? own : [...new Set([...own, ...WORD_LIST.filter(fits), ...extraWords.filter(fits)])]; };
+// The everyday list is short on these, so they are always at hand.
+const extraWords = 'letter coffee balloon pepper summer little happy dinner bottle follow yellow hammer rabbit puzzle kitten sudden middle button cherry arrow bubble cotton ladder manner mirror narrow pillow ribbon settle tennis traffic village written accident address committee different difficult beginning necessary possible tomorrow understand information important government everything development environment opportunity responsible communication particularly international relationship organization understanding recommendation concentration experience themselves immediately throughout performance traditional approximately'.split(' ');
+
 /** Makes pasted text typeable: straight quotes, single spaces, nothing the keyboard cannot reach. */
 export function cleanCustomText(text: string): string {
   return text
@@ -156,6 +186,15 @@ export function generateByType(type: TextType, count: number, pool: readonly str
     case 'punctuation': return generatePunctuation(count, pool);
     case 'code': return generateCode(count);
     case 'smart': return generateSmart(count, pool, focus);
+    case 'mistakes': return generateMistakes(count, pool, focus);
+    case 'doubles': return generateWords(count, from(pool, word => /([a-z])\1/.test(word)));
+    case 'longwords': return generateWords(count, from(pool, word => word.length >= 8));
+    case 'madeup': return generateMadeUp(count);
+    case 'symbols': return codeText('!@#$%^&*()-_=+[]{}\\|;:\'",.<>/?`~', () => 1 + below(4))(count);
+    case 'hex': return codeText('0123456789abcdef', () => pick([2, 4, 4, 6, 8]))(count);
+    case 'binary': return codeText('01', () => pick([4, 8]))(count);
+    case 'network': return Array.from({ length: count }, () => Array.from({ length: 4 }, () => below(256)).join('.'));
+    case 'morse': return generateWords(count, pool.filter(word => word.length > 1 && word.length < 6)).map(toMorse);
     case 'custom': return cleanCustomText(custom).split(' ').filter(Boolean);
   }
 }

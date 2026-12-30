@@ -4,11 +4,12 @@ import { curriculum, nextLesson } from '../data/curriculum';
 import type { SavedSession } from '../hooks/useAccount';
 import { activityRow, localDay, mean, recordEligible, streaks } from './activity';
 import { drillFocus, hasFocus, type DrillFocus } from './focus';
+import { openMistakes } from './mistakes';
 import { keyEvidence } from './skillInsights';
 import { dueReviews } from './review';
 
 export type PlanStepId = 'warmup' | 'lesson' | 'test' | 'game';
-export interface PlanStep { id: PlanStepId; title: string; detail: string; minutes: number; done: boolean; lesson?: number; review?: boolean; game?: GameRoute }
+export interface PlanStep { id: PlanStepId; title: string; detail: string; minutes: number; done: boolean; lesson?: number; review?: boolean; game?: GameRoute; /** What the warm-up works on, when it is not simply the weak keys. */ focus?: DrillFocus }
 export interface DayPlan {
   steps: PlanStep[]; focus: DrillFocus; secondsToday: number; streak: number; week: { day: string; letter: string; active: boolean; today: boolean }[];
   /** Average speed over the latest typing runs, or null before the first. */
@@ -47,6 +48,8 @@ export function dayPlan(sessions: SavedSession[], lessons: number[], now = new D
       ? { id: 'lesson', title: `Look back: ${curriculum[review.index]!.title}`, detail: 'A quick check that it stuck', minutes: 2, done: false, lesson: review.index, review: true }
       : { id: 'lesson', title: curriculum[next]!.title, detail: lessons.length ? 'Your next lesson' : 'Your first lesson', minutes: 3, done: todays.some(row => row.outcome === 'Mastered'), lesson: next };
 
+  // Words that went wrong come first: they are the quickest thing to put right.
+  const trouble = openMistakes(sessions).slice(0, 12).map(entry => entry.word), words = trouble.length >= 4;
   const evidence = keyEvidence(sessions.slice(-40));
   const rate = (test: RegExp) => { const keys = evidence.filter(row => test.test(row.key)); const attempts = keys.reduce((sum, row) => sum + row.attempts, 0); return attempts < 25 ? 0 : keys.reduce((sum, row) => sum + row.errors, 0) / attempts; };
   const symbols = rate(/[^a-z0-9 ]/i), numbers = rate(/\d/);
@@ -55,7 +58,8 @@ export function dayPlan(sessions: SavedSession[], lessons: number[], now = new D
   const week = Array.from({ length: 7 }, (_, index) => { const date = new Date(now); date.setDate(date.getDate() - 6 + index); const day = localDay(date); return { day, letter: 'SMTWTFS'[date.getDay()]!, active: rows.some(row => localDay(row.timestamp) === day), today: day === today }; });
   return {
     steps: [
-      { id: 'warmup', title: 'Warm up', detail: hasFocus(focus) ? `A drill on ${targets.slice(0, 4).join(', ')}` : 'One easy minute of everyday words', minutes: 1, done: finished('practice') },
+      words ? { id: 'warmup', title: 'Put your mistakes right', detail: `${trouble.slice(0, 3).join(', ')} and ${trouble.length - 3} more`, minutes: 1, done: finished('practice'), focus: { keys: [], pairs: [], words: trouble } }
+        : { id: 'warmup', title: 'Warm up', detail: hasFocus(focus) ? `A drill on ${targets.slice(0, 4).join(', ')}` : 'One easy minute of everyday words', minutes: 1, done: finished('practice') },
       second,
       { id: 'game', title: game.title, detail: game.why, minutes: 2, done: finished('game'), game: game.id },
     ],

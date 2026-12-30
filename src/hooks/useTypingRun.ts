@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ReplayPlayer } from '../core/replay';
 import { TypingEngine, type EngineConfig, type EngineState } from '../core/TypingEngine';
 
 export type TestMode = 'time' | 'words';
@@ -25,13 +26,15 @@ export function useTypingRun(options: RunOptions) {
   });
   const [engine] = useState(() => { const created = new TypingEngine(0, 0, options.config); load.current(created); return created; });
   const [state, setState] = useState<EngineState>(() => engine.getState());
+  /** The run before, when the same text is typed again. */
+  const [ghost, setGhost] = useState<ReplayPlayer | null>(null);
   useEffect(() => { setState(engine.getState()); return engine.subscribe(setState); }, [engine]);
   useEffect(() => engine.setConfig(options.config), [engine, options.config]);
   const loaded = useRef(options.resetKey);
   useLayoutEffect(() => {
     if (loaded.current === options.resetKey) return;
     loaded.current = options.resetKey;
-    load.current(engine); setState(engine.getState());
+    setGhost(null); load.current(engine); setState(engine.getState());
   }, [engine, options.resetKey]);
   useEffect(() => {
     if (!state.isStarted || state.isFinished) return;
@@ -39,7 +42,11 @@ export function useTypingRun(options: RunOptions) {
     return () => window.clearInterval(timer);
   }, [engine, state.isStarted, state.isFinished]);
   const processKey = useCallback((event: KeyboardEvent) => engine.processKey(event), [engine]);
-  const restart = useCallback(() => load.current(engine), [engine]);
-  const repeat = useCallback(() => engine.reset(), [engine]);
-  return { state, processKey, restart, repeat };
+  const restart = useCallback(() => { setGhost(null); load.current(engine); }, [engine]);
+  const repeat = useCallback(() => {
+    const before = engine.getState();
+    if (before.isFinished) setGhost(!before.isFailed && before.replay ? new ReplayPlayer(before.replay) : null);
+    engine.reset();
+  }, [engine]);
+  return { state, processKey, restart, repeat, ghost };
 }

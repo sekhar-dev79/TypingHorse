@@ -1,10 +1,22 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import { layouts, qwertyTwin, remapKey, type LayoutId } from '../../core/layouts';
 import { fingerFor, fingerIds, fingers, keyLabel, keyPosition } from '../../utils/fingerGuide';
 import './keyboard.css';
 
 interface Cap { id: string; label: string; units?: number; top?: string }
 const shiftedTop: Record<string, string> = { '`': '~', '1': '!', '2': '@', '3': '#', '4': '$', '5': '%', '6': '^', '7': '&', '8': '*', '9': '(', '0': ')', '-': '_', '=': '+', '[': '{', ']': '}', '\\': '|', ';': ':', "'": '"', ',': '<', '.': '>', '/': '?' };
 const letters = (keys: string): Cap[] => [...keys].map(id => ({ id, label: id.toUpperCase(), top: shiftedTop[id] }));
+/** What a key says in this layout. The key keeps its QWERTY name inside, because fingers go by place. */
+function capFace(cap: Cap, layout: LayoutId): { label: string; top?: string } {
+  if (layout === 'qwerty' || cap.id.length !== 1 || cap.id === ' ') return { label: cap.label, top: cap.top };
+  for (let row = 0; row < 4; row++) {
+    const at = layouts.qwerty.plain[row]!.indexOf(cap.id);
+    if (at < 0) continue;
+    const plain = layouts[layout].plain[row]![at] ?? '', shift = layouts[layout].shift[row]![at] ?? '';
+    return plain.toUpperCase() === shift ? { label: shift } : { label: plain, top: shift };
+  }
+  return { label: cap.label, top: cap.top };
+}
 const rows: Cap[][] = [
   [...letters('`1234567890-='), { id: 'Backspace', label: 'Back', units: 2 }],
   [{ id: 'Tab', label: 'Tab', units: 1.5 }, ...letters('qwertyuiop[]'), { ...letters('\\')[0]!, units: 1.5 }],
@@ -21,10 +33,10 @@ export function heatLevel(row: { attempts: number; errors: number } | undefined,
   return rate <= .015 ? 0 : rate <= .04 ? 1 : rate <= .08 ? 2 : rate <= .14 ? 3 : 4;
 }
 /** Counts capitals and symbols on the key that carries them. */
-export function heatFrom(stats: { key: string; attempts: number; errors: number }[]): KeyHeat {
+export function heatFrom(stats: { key: string; attempts: number; errors: number }[], layout: LayoutId = 'qwerty'): KeyHeat {
   const heat: KeyHeat = new Map();
   for (const row of stats) {
-    const key = keyPosition(row.key), prior = heat.get(key) ?? { attempts: 0, errors: 0 };
+    const key = keyPosition(qwertyTwin(row.key, layout)), prior = heat.get(key) ?? { attempts: 0, errors: 0 };
     heat.set(key, { attempts: prior.attempts + row.attempts, errors: prior.errors + row.errors });
   }
   return heat;
@@ -34,8 +46,8 @@ export function heatFrom(stats: { key: string; attempts: number; errors: number 
  * One keyboard for the whole app. It can point at the next key, show which keys are learned,
  * colour keys by mistakes, or act as buttons.
  */
-export function Keyboard({ label, next, learned, heat, minimum = 1, echo = false, onPick, picked }: { label: string; next?: string; learned?: string; heat?: KeyHeat; minimum?: number; echo?: boolean; onPick?: (key: string) => void; picked?: string }) {
-  const pressed = usePressedKey(echo);
+export function Keyboard({ label, next: wanted, layout = 'qwerty', learned, heat, minimum = 1, echo = false, press, onPick, picked }: { label: string; next?: string; layout?: LayoutId; learned?: string; heat?: KeyHeat; minimum?: number; echo?: boolean; /** A key to show as pressed, for a run being played back. */ press?: { key: string; wrong: boolean } | null; onPick?: (key: string) => void; picked?: string }) {
+  const tapped = usePressedKey(echo), pressed = press ? press.key.length === 1 ? qwertyTwin(press.key, layout) : press.key : tapped, next = wanted && wanted.length === 1 ? qwertyTwin(wanted, layout) : wanted;
   const base = next ? keyPosition(next) : '', helpers = next ? fingerIds(next) : [];
   const needsShift = !!next && next.length === 1 && base !== next;
   const isNext = (id: string) => !!next && (id === base || id === next || (needsShift && ((id === 'ShiftLeft' && helpers.includes('left-little') && !fingerIds(base).includes('left-little')) || (id === 'ShiftRight' && helpers.includes('right-little') && !fingerIds(base).includes('right-little')))));
@@ -45,11 +57,11 @@ export function Keyboard({ label, next, learned, heat, minimum = 1, echo = false
       const title = heat && cap.id.length === 1 ? stats && stats.attempts >= minimum ? `${keyLabel(cap.id)}: ${stats.errors} ${stats.errors === 1 ? 'mistake' : 'mistakes'} in ${stats.attempts} presses` : `${keyLabel(cap.id)}: not enough typing yet` : undefined;
       const attributes = {
         className: 'board-key', style: { '--units': cap.units ?? 1 } as CSSProperties, title,
-        'data-next': isNext(cap.id) || undefined, 'data-pressed': pressed !== '' && (pressed === cap.id || keyPosition(pressed) === cap.id) || undefined,
+        'data-next': isNext(cap.id) || undefined, 'data-pressed': pressed !== '' && (pressed === cap.id || keyPosition(pressed) === cap.id) || undefined, 'data-wrong': press?.wrong && (pressed === cap.id || keyPosition(pressed) === cap.id) || undefined,
         'data-bump': cap.id === 'f' || cap.id === 'j' || undefined, 'data-level': level ?? undefined, 'data-known': learned !== undefined && cap.id.length === 1 ? learned.includes(cap.id) : undefined,
         'data-word': cap.label.length > 1 || undefined, 'data-picked': picked === cap.id || undefined,
       };
-      const face = <>{cap.top && <small>{cap.top}</small>}<span>{cap.label}</span></>;
+      const { label: name, top } = capFace(cap, layout), face = <>{top && <small>{top}</small>}<span>{name}</span></>;
       return onPick ? <button type="button" key={cap.id} {...attributes} aria-label={`${cap.label.length > 1 ? cap.label : keyLabel(cap.id)}, ${fingerFor(cap.id).toLowerCase()}`} aria-pressed={picked === cap.id} onClick={() => onPick(cap.id)}>{face}</button> : <span key={cap.id} {...attributes}>{face}</span>;
     })}</div>)}
   </div>;
@@ -63,7 +75,8 @@ function usePressedKey(enabled: boolean) {
     let timer: ReturnType<typeof setTimeout>;
     const down = (event: KeyboardEvent) => {
       if ((event.target as HTMLElement)?.closest?.('.app-header, [role="dialog"]')) return;
-      setPressed(event.key === 'Shift' ? event.code : event.key);
+      // The place that was pressed, whatever the letter on it.
+      setPressed(event.key === 'Shift' ? event.code : remapKey(event.code, false, 'qwerty') ?? event.key);
       clearTimeout(timer); timer = setTimeout(() => setPressed(''), 160);
     };
     window.addEventListener('keydown', down);
@@ -87,12 +100,12 @@ export function Hands({ target, all = false }: { target: string; all?: boolean }
 }
 
 /** Hands and keyboard together, with one sentence saying what to do. */
-export function KeyGuide({ next, echo = true }: { next: string; echo?: boolean }) {
-  const base = keyPosition(next), needsShift = next.length === 1 && base !== next;
+export function KeyGuide({ next: wanted, echo = true, layout = 'qwerty' }: { next: string; echo?: boolean; layout?: LayoutId }) {
+  const next = wanted.length === 1 ? qwertyTwin(wanted, layout) : wanted, base = keyPosition(next), needsShift = next.length === 1 && base !== next;
   const home = fingers.find(finger => finger.id === fingerIds(base)[0])?.home;
   return <div className="key-guide">
     <Hands target={next}/>
-    <p className="key-guide-cue"><kbd className="key">{keyLabel(next)}</kbd> {fingerFor(next)}{needsShift ? ', with Shift held by the other hand' : home && home !== base && home !== ' ' ? `, reaching from ${home.toUpperCase()}` : ''}</p>
-    <Keyboard label={`Keyboard. Next key: ${keyLabel(next)}`} next={next} echo={echo}/>
+    <p className="key-guide-cue"><kbd className="key">{keyLabel(wanted)}</kbd> {fingerFor(next)}{needsShift ? ', with Shift held by the other hand' : home && home !== base && home !== ' ' ? `, reaching from ${home.toUpperCase()}` : ''}</p>
+    <Keyboard label={`Keyboard. Next key: ${keyLabel(wanted)}`} next={wanted} layout={layout} echo={echo}/>
   </div>;
 }

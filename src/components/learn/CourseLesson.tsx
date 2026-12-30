@@ -121,7 +121,7 @@ function LessonRun({ lesson, index, goalAccuracy, review = false, placement, nex
     if (event.key.length === 1) setMistake(event.key === expected ? null : explainMistake(expected, event.key));
     processKey(event);
   }, [expected, processKey]);
-  const look = useMemo(() => ({ ...settings, visibleLines: timed || words.length > 40 ? 4 : 3, blindMode: false, flipTestColors: false, indicateTypos: 'off' as const }), [settings, timed, words.length]);
+  const look = useMemo(() => ({ ...settings, visibleLines: timed || words.length > 40 ? 4 : 3, showAllLines: false, blindMode: false, colourful: false, hideExtra: false, scrollStyle: 'lines' as const, typedEffect: 'keep' as const, indicateTypos: 'off' as const }), [settings, timed, words.length]);
   const share = state.isFinished ? 1 : timed ? state.elapsedMs / 1000 / current.duration : state.currentWordIndex / Math.max(1, state.words.length) + (state.currentCharIndex / Math.max(1, state.words[state.currentWordIndex]?.chars.length ?? 1)) / Math.max(1, state.words.length);
   const guide = showGuide || (!!mistake && lesson.stage < 8);
   const weakest = [...state.keyStats].filter(row => row.errors > 0 && row.key !== ' ').sort((a, b) => b.errors / b.attempts - a.errors / a.attempts)[0];

@@ -8,10 +8,12 @@ interface CaretProps {
   isAfterChar?: boolean;
   caretStyle?: CaretStyle;
   caretSmoothness?: CaretSmoothness;
+  /** The second cursor, which keeps the pace. */
+  tone?: 'own' | 'pace';
 }
 
 // One frame loop follows the latest target across every typing surface.
-export function Caret({ targetSelector, isActive, isAfterChar = false, caretStyle = 'line', caretSmoothness = 'medium' }: CaretProps) {
+export function Caret({ targetSelector, isActive, isAfterChar = false, caretStyle = 'line', caretSmoothness = 'medium', tone = 'own' }: CaretProps) {
   const element = useRef<HTMLDivElement>(null);
   const config = useRef({ targetSelector, isActive, isAfterChar, caretSmoothness });
   config.current = { targetSelector, isActive, isAfterChar, caretSmoothness };
@@ -89,5 +91,5 @@ export function Caret({ targetSelector, isActive, isAfterChar = false, caretStyl
     };
   }, []);
   useLayoutEffect(() => { measure.current(); });
-  return <div ref={element} data-caret data-target={targetSelector} data-style={caretStyle} data-smoothness={caretSmoothness} className="typing-caret" aria-hidden="true" />;
+  return <div ref={element} data-caret data-tone={tone} data-target={targetSelector} data-style={caretStyle} data-smoothness={caretSmoothness} className="typing-caret" aria-hidden="true" />;
 }

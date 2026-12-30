@@ -21,6 +21,9 @@
 .board-key[data-next] small { color: inherit; }
 .board-key[data-picked] { outline: 3px solid var(--th-accent); outline-offset: 1px; }
 .board-key[data-pressed] { transform: translateY(2px); border-bottom-width: 1px; }
+.keyboard:not([data-heat='true'], [data-learned='true']) .board-key[data-pressed]:not([data-next]) { background: var(--th-accent); color: var(--th-on-accent); border-color: color-mix(in srgb, var(--th-accent) 62%, #000); }
+.keyboard .board-key[data-pressed][data-wrong] { background: var(--th-incorrect); color: var(--th-on-incorrect); border-color: color-mix(in srgb, var(--th-incorrect) 62%, #000); }
+.board-key[data-pressed] small { color: inherit; }
 button.board-key:hover { background: var(--th-surface-hover); }
 .heat-legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; margin-top: 12px; color: var(--th-text-muted); font-size: .9rem; }
 .heat-legend i { display: inline-block; width: 22px; height: 14px; border-radius: 4px; border: 1px solid var(--th-divider); background: var(--th-card-bg); margin-right: 2px; vertical-align: -2px; }

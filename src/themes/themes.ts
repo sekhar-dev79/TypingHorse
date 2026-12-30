@@ -191,7 +191,7 @@ const palettes: Record<string, Palette> = {
   },
 };
 
-export const themes: Record<string, Theme> = Object.fromEntries(Object.entries(palettes).map(([name, p]) => [name, {
+const fromPalette = (name: string, p: Palette): Theme => ({
   name, label: p.label, note: p.note, family: p.family, group: p.group,
   background: p.page, backgroundSecondary: p.well,
   textPrimary: p.ink, textSecondary: p.soft, textMuted: p.faint,
@@ -201,7 +201,8 @@ export const themes: Record<string, Theme> = Object.fromEntries(Object.entries(p
   border: p.line, cardBg: p.sheet, cardBorder: p.line,
   surface: p.control, surfaceHover: p.controlHover, divider: p.line,
   shadowColor: p.group === 'dark' ? 'rgba(0, 0, 0, 0.35)' : `${p.ink}1F`,
-}]));
+});
+export const themes: Record<string, Theme> = Object.fromEntries(Object.entries(palettes).map(([name, palette]) => [name, fromPalette(name, palette)]));
 
 export const themeFamilies: { id: ThemeFamily; label: string }[] = [
   { id: 'signature', label: 'TypingHorse' },
@@ -242,6 +243,41 @@ export function contrast(first: string, second: string): number {
 /** Picks the most readable ink for text sitting on a strong colour. */
 export function inkOn(colour: string, theme: Theme): string {
   return [theme.textPrimary, theme.background, theme.cardBg, '#FFFFFF', '#111111'].sort((a, b) => contrast(colour, b) - contrast(colour, a))[0]!;
+}
+
+// ─── A theme of your own ────────────────────────────────────────────────
+/** The colours someone picks. Everything else is mixed from them. */
+export interface OwnColours { page: string; sheet: string; ink: string; accent: string; silk: string; wrong: string; rail: string }
+export const ownColourNames: { key: keyof OwnColours; label: string; note: string }[] = [
+  { key: 'page', label: 'Page', note: 'Behind everything' }, { key: 'sheet', label: 'Sheets', note: 'Behind the text you type' }, { key: 'ink', label: 'Text', note: 'What you read' },
+  { key: 'accent', label: 'Main colour', note: 'Buttons, typed text, the horse' }, { key: 'silk', label: 'Second colour', note: 'Cursor and highlights' }, { key: 'wrong', label: 'Mistakes', note: 'Wrong letters' }, { key: 'rail', label: 'Menu', note: 'The bar at the side' },
+];
+export const coloursOf = (theme: Theme): OwnColours => ({ page: theme.background, sheet: theme.cardBg, ink: theme.textPrimary, accent: theme.accent, silk: theme.silk, wrong: theme.incorrect, rail: theme.rail });
+export function mix(first: string, second: string, share: number): string {
+  const a = parseInt(first.slice(1, 7), 16), b = parseInt(second.slice(1, 7), 16);
+  return `#${[16, 8, 0].map(shift => Math.round((a >> shift & 255) * (1 - share) + (b >> shift & 255) * share).toString(16).padStart(2, '0')).join('')}`;
+}
+/** Moves a colour towards the text colour, and no further than it has to, until it can be read on the background. */
+function readable(colour: string, background: string, ink: string, least = 4.5): string {
+  for (let share = 0; share <= 1; share += .05) { const next = mix(colour, ink, share); if (contrast(next, background) >= least) return next; }
+  return ink;
+}
+/** Any seven colours make a theme that can be read. Text that would be too faint is strengthened. */
+export function buildOwnTheme(colours: OwnColours): Theme {
+  const { page, sheet, silk, rail } = colours, group = luminance(sheet) > .22 ? 'light' : 'dark', strongest = luminance(sheet) > .22 ? '#000000' : '#FFFFFF';
+  const ink = readable(colours.ink, sheet, strongest, 7), hover = mix(sheet, ink, .1);
+  const accent = readable(colours.accent, sheet, ink), wrong = readable(colours.wrong, sheet, ink);
+  return fromPalette('own', {
+    label: 'My theme', note: 'The colours you picked.', family: 'signature', group, page, well: mix(page, ink, .07), sheet, control: mix(sheet, ink, .04), controlHover: hover, line: mix(sheet, ink, .22),
+    ink, soft: readable(mix(ink, sheet, .2), hover, ink, 5), faint: readable(mix(ink, sheet, .34), hover, ink), typed: accent, wrong, accent, accentHover: mix(accent, ink, .2), silk, silkSoft: mix(silk, sheet, .68),
+    rail, railInk: contrast(rail, '#FFFFFF') > contrast(rail, '#111111') ? mix('#FFFFFF', rail, .08) : mix('#111111', rail, .08),
+  });
+}
+/** Reads colours from storage, a file or a shared code. Anything that is not seven plain colours is refused. */
+export function readOwnColours(value: unknown): OwnColours | null {
+  if (!value || typeof value !== 'object') return null;
+  const row = value as Record<string, unknown>, colours = ownColourNames.map(({ key }) => [key, row[key]] as const);
+  return colours.every(([, colour]) => typeof colour === 'string' && /^#[0-9a-f]{6}$/i.test(colour)) ? Object.fromEntries(colours) as unknown as OwnColours : null;
 }
 
 export function applyTheme(theme: Theme): void {

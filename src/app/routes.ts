@@ -32,6 +32,8 @@ export function modeFromLocation(): AppMode {
   const first = segments()[0] as AppMode | undefined;
   return first && appModes.includes(first) ? first : 'today';
 }
+/** The daily ride has its own address, so it can be shared. */
+export const dailyFromLocation = () => segments()[0] === 'test' && segments()[1] === 'daily';
 export function gameFromLocation(): GameRoute | null {
   if (isRaceInvite()) return 'race';
   const [mode, game] = segments();

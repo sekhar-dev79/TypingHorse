@@ -3,9 +3,9 @@ import { numeric, object } from './activity';
 import { keyEvidence } from './skillInsights';
 
 /** What a personalised drill should lean on. */
-export interface DrillFocus { keys: string[]; pairs: string[] }
+export interface DrillFocus { keys: string[]; pairs: string[]; /** Whole words to go over again. */ words?: string[] }
 export const emptyFocus: DrillFocus = { keys: [], pairs: [] };
-export const hasFocus = (focus: DrillFocus) => focus.keys.length > 0 || focus.pairs.length > 0;
+export const hasFocus = (focus: DrillFocus) => focus.keys.length > 0 || focus.pairs.length > 0 || !!focus.words?.length;
 
 export interface PairEvidence { pair: string; ms: number; count: number }
 
