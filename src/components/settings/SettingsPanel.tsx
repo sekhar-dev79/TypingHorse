@@ -1,380 +1,80 @@
-import {
-  ArrowLeft,
-  Ban,
-  Eye,
-  EyeOff,
-  LineChart,
-  MousePointer2,
-  RotateCcw,
-  Settings as SettingsIcon,
-  Shield,
-  Type,
-  Volume2,
-  VolumeX,
-  Zap,
-} from "lucide-react";
-import type {
-  CaretSmoothness,
-  CaretStyle,
-  ConfidenceMode,
-  Difficulty,
-  StopOnError,
-} from "../../core/settingsStore";
-import { useSettings } from "../../core/settingsStore";
+import { ArrowLeft, RotateCcw } from 'lucide-react';
+import { useId, useMemo, type ReactNode } from 'react';
+import { typingFont, useSettings, type Settings } from '../../core/settingsStore';
+import type { CharState, WordState } from '../../core/TypingEngine';
+import { playClickSound, playErrorSound } from '../../core/SoundEngine';
+import { ThemeGallery } from '../theme/ThemeSwitcher';
+import { Word } from '../typing/Word';
+import { Segmented } from '../ui/Segmented';
 
-const DIFFICULTY_OPTIONS: Array<{ value: Difficulty; label: string }> = [
-  { value: "normal", label: "Normal" },
-  { value: "expert", label: "Expert" },
-  { value: "master", label: "Master" },
-];
-
-const STOP_ON_ERROR_OPTIONS: Array<{ value: StopOnError; label: string }> = [
-  { value: "off", label: "Off" },
-  { value: "letter", label: "Letter" },
-  { value: "word", label: "Word" },
-];
-
-const CONFIDENCE_OPTIONS: Array<{ value: ConfidenceMode; label: string }> = [
-  { value: "off", label: "Off" },
-  { value: "on", label: "On" },
-  { value: "max", label: "Max" },
-];
-
-const CARET_OPTIONS: Array<{ value: CaretStyle; label: string }> = [
-  { value: "line", label: "Line" },
-  { value: "block", label: "Block" },
-  { value: "underline", label: "Under" },
-  { value: "outline", label: "Outline" },
-];
-
-const SMOOTHNESS_OPTIONS: Array<{ value: CaretSmoothness; label: string }> = [
-  { value: "off", label: "Off" },
-  { value: "normal", label: "Normal" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
-];
-
-const FONT_SIZES = [1, 1.5, 2, 2.5, 3];
-
-// const TYPO_OPTIONS: Array<{ value: IndicateTypos; label: string }> = [
-//   { value: "off", label: "Off" },
-//   { value: "below", label: "Below" },
-//   { value: "replace", label: "Replace" },
-// ];
-
-export function SettingsPanel({onOpen}:{onOpen:()=>void}) {
-  return <button onClick={onOpen} className="p-2.5 rounded-xl transition-all duration-300 hover:bg-(--th-surface) hover:text-(--th-accent) active:scale-90 text-(--th-text-secondary) border border-transparent hover:border-(--th-divider)" title="Settings" aria-label="Open settings"><SettingsIcon size={18}/></button>;
-}
-
-export function SettingsPage({onBack}:{onBack:()=>void}) {
-  const { settings, updateSettings, resetSettings } = useSettings();
-  return <section className="settings-page" aria-labelledby="settings-page-title">
-    <header className="settings-page-header">
-      <button className="text-button" onClick={onBack}><ArrowLeft size={16}/> Back</button>
-      <div className="settings-page-title"><SettingsIcon size={20}/><div><h1 id="settings-page-title">Settings</h1></div></div>
-      <span className="settings-saved"><span/> Auto-saved</span>
-    </header>
-    <div data-settings-page className="settings-page-content">
-          <div className="settings-card">
-            <div className="settings-sections">
-              <Section title="Workspace" icon={<Type size={16} />}>
-                <SettingRow label="Layout density" description="Auto hides introductions on shorter screens."><SegmentedControl options={[{value:'auto',label:'Auto'},{value:'compact',label:'Compact'},{value:'comfortable',label:'Roomy'}]} value={settings.density} onChange={value => updateSettings({density:value as typeof settings.density})} /></SettingRow>
-                <SettingRow label="Typeface"><SegmentedControl options={[{value:'mono',label:'Mono'},{value:'system',label:'Sans'}]} value={settings.fontFamily} onChange={value => updateSettings({fontFamily:value as typeof settings.fontFamily})} /></SettingRow>
-                <SliderRow label="Visible typing lines" value={settings.visibleLines} min={2} max={5} step={1} unit="" onChange={value => updateSettings({visibleLines:value})} />
-                <SliderRow label="Line spacing" value={settings.lineHeight} min={1.3} max={2} step={0.1} unit="" onChange={value => updateSettings({lineHeight:value})} />
-                <ToggleRow label="Focus reminder" icon={<Eye size={14}/>} value={settings.focusHint} onChange={value => updateSettings({focusHint:value})} />
-                <ToggleRow label="Highlight current word" icon={<Type size={14}/>} value={settings.highlightWord} onChange={value => updateSettings({highlightWord:value})} />
-                <ToggleRow label="Reverse typing colors" icon={<Eye size={14}/>} value={settings.flipTestColors} onChange={value => updateSettings({flipTestColors:value})} />
-                <SettingRow label="Typo display"><SegmentedControl options={[{value:'off',label:'Color'},{value:'below',label:'Below'},{value:'replace',label:'Typed'}]} value={settings.indicateTypos} onChange={value => updateSettings({indicateTypos:value as typeof settings.indicateTypos})} /></SettingRow>
-                <SettingRow label="Live statistics"><SegmentedControl options={[{value:'text',label:'Full'},{value:'mini',label:'Small'},{value:'hidden',label:'Hidden'}]} value={settings.liveStatsStyle} onChange={value => updateSettings({liveStatsStyle:value as typeof settings.liveStatsStyle})} /></SettingRow>
-                <SliderRow label="Statistics opacity" value={settings.liveStatsOpacity} min={0.3} max={1} step={0.1} unit="" onChange={value => updateSettings({liveStatsOpacity:value})} />
-              </Section>
-              <Section title="Behavior" icon={<Shield size={16} />}>
-                <SettingRow
-                  label="Difficulty"
-                  description="Expert: Fail on word. Master: Fail on key."
-                >
-                  <SegmentedControl
-                    options={DIFFICULTY_OPTIONS}
-                    value={settings.difficulty}
-                    onChange={(v) =>
-                      updateSettings({ difficulty: v as Difficulty })
-                    }
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  label="Stop on Error"
-                  description="Prevents typing further until corrected."
-                >
-                  <SegmentedControl
-                    options={STOP_ON_ERROR_OPTIONS}
-                    value={settings.stopOnError}
-                    onChange={(v) =>
-                      updateSettings({ stopOnError: v as StopOnError })
-                    }
-                  />
-                </SettingRow>
-
-                <SettingRow
-                  label="Confidence"
-                  description="On: No backspacing words. Max: No backspace."
-                >
-                  <SegmentedControl
-                    options={CONFIDENCE_OPTIONS}
-                    value={settings.confidenceMode}
-                    onChange={(v) =>
-                      updateSettings({ confidenceMode: v as ConfidenceMode })
-                    }
-                  />
-                </SettingRow>
-
-                <div className="settings-toggle-grid">
-                  <ToggleRow
-                    label="Blind Mode"
-                    icon={<EyeOff size={14} />}
-                    value={settings.blindMode}
-                    onChange={(v) => updateSettings({ blindMode: v })}
-                  />
-                  <ToggleRow
-                    label="Quick End"
-                    icon={<Zap size={14} />}
-                    value={settings.quickEnd}
-                    onChange={(v) => updateSettings({ quickEnd: v })}
-                  />
-                  <ToggleRow
-                    label="Freedom"
-                    icon={<ArrowLeft size={14} />}
-                    value={settings.freedomMode}
-                    onChange={(v) => updateSettings({ freedomMode: v })}
-                  />
-                  <ToggleRow
-                    label="Smooth Scroll"
-                    icon={<LineChart size={14} />}
-                    value={settings.smoothLineScroll}
-                    onChange={(v) => updateSettings({ smoothLineScroll: v })}
-                  />
-                </div>
-              </Section>
-
-              <Section title="Limits" icon={<Ban size={16} />}>
-                <SliderRow
-                  label="Min Speed"
-                  value={settings.minSpeed}
-                  min={0}
-                  max={200}
-                  step={5}
-                  unit="WPM"
-                  onChange={(v) => updateSettings({ minSpeed: v })}
-                />
-                <SliderRow
-                  label="Min Accuracy"
-                  value={settings.minAccuracy}
-                  min={0}
-                  max={100}
-                  step={5}
-                  unit="%"
-                  onChange={(v) => updateSettings({ minAccuracy: v })}
-                />
-              </Section>
-
-              <Section title="Audio" icon={<Volume2 size={16} />}>
-                <ToggleRow
-                  label="Click Sound"
-                  icon={<Volume2 size={14} />}
-                  value={settings.soundOnClick}
-                  onChange={(v) => updateSettings({ soundOnClick: v })}
-                />
-                <ToggleRow
-                  label="Error Alert"
-                  icon={<VolumeX size={14} />}
-                  value={settings.soundOnError}
-                  onChange={(v) => updateSettings({ soundOnError: v })}
-                />
-                <SliderRow
-                  label="Volume"
-                  value={settings.soundVolume}
-                  min={0}
-                  max={1}
-                  step={0.1}
-                  unit=""
-                  onChange={(v) => updateSettings({ soundVolume: v })}
-                />
-              </Section>
-
-              <Section title="Visuals" icon={<Eye size={16} />}>
-                <SettingRow
-                  label="Caret Style"
-                  icon={<MousePointer2 size={14} />}
-                >
-                  <SegmentedControl
-                    options={CARET_OPTIONS}
-                    value={settings.caretStyle}
-                    onChange={(v) =>
-                      updateSettings({ caretStyle: v as CaretStyle })
-                    }
-                  />
-                </SettingRow>
-                <SettingRow label="Smoothness" description="Off is instant. Normal is quick, Medium is fluid, and High uses a soft 220 ms glide. Respects reduced-motion preferences.">
-                  <SegmentedControl
-                    options={SMOOTHNESS_OPTIONS}
-                    value={settings.caretSmoothness}
-                    onChange={(v) =>
-                      updateSettings({ caretSmoothness: v as CaretSmoothness })
-                    }
-                  />
-                </SettingRow>
-                <SettingRow label="Font Scale" icon={<Type size={14} />}>
-                  <SegmentedControl
-                    options={FONT_SIZES.map((s) => ({
-                      value: String(s),
-                      label: `${s}x`,
-                    }))}
-                    value={String(settings.fontSize)}
-                    onChange={(v) => updateSettings({ fontSize: Number(v) })}
-                  />
-                </SettingRow>
-              </Section>
-            </div>
-          </div>
-          <div className="settings-page-footer"><span>Preferences save automatically.</span><button onClick={resetSettings} className="settings-reset"><RotateCcw size={14}/> Reset defaults</button></div>
+export function SettingsPage({ onBack }: { onBack: () => void }) {
+  const { settings, updateSettings: update, resetSettings } = useSettings();
+  const backspace = settings.confidenceMode === 'max' ? 'off' : settings.freedomMode ? 'any' : settings.confidenceMode === 'on' ? 'word' : 'last';
+  const backspaceRules: Record<string, Partial<Settings>> = { last: { confidenceMode: 'off', freedomMode: false }, any: { confidenceMode: 'off', freedomMode: true }, word: { confidenceMode: 'on', freedomMode: false }, off: { confidenceMode: 'max', freedomMode: false } };
+  return <section className="settings-page" aria-labelledby="settings-title">
+    <header className="page-heading"><div><h1 id="settings-title">Settings</h1><p>Changes apply at once and stay on this device.</p></div><div className="button-row"><button type="button" className="secondary-button" onClick={onBack}><ArrowLeft size={18}/> Back</button><button type="button" className="text-button" onClick={resetSettings}><RotateCcw size={17}/> Use the defaults</button></div></header>
+    <Preview settings={settings}/>
+    <div className="settings-sections">
+      <Section title="Theme" wide><ThemeGallery/></Section>
+      <Section title="Text">
+        <Row label="Typeface"><Segmented label="Typeface" value={settings.fontFamily} onChange={fontFamily => update({ fontFamily })} options={[{ value: 'mono', label: 'Clear' }, { value: 'sans', label: 'Natural' }, { value: 'typewriter', label: 'Typewriter' }, { value: 'system', label: 'Code' }]}/></Row>
+        <Slider label="Text size" value={settings.fontSize} min={1} max={3} step={.25} show={value => `${Math.round(value / 1.5 * 100)}%`} onChange={fontSize => update({ fontSize })}/>
+        <Slider label="Space between lines" value={settings.lineHeight} min={1.4} max={2.4} step={.1} show={value => value.toFixed(1)} onChange={lineHeight => update({ lineHeight })}/>
+        <Slider label="Lines on screen" value={settings.visibleLines} min={2} max={6} step={1} show={String} onChange={visibleLines => update({ visibleLines })}/>
+        <Toggle label="Underline the current word" checked={settings.highlightWord} onChange={highlightWord => update({ highlightWord })}/>
+        <Toggle label="Fade what is already typed" checked={settings.flipTestColors} onChange={flipTestColors => update({ flipTestColors })}/>
+      </Section>
+      <Section title="Cursor and screen">
+        <Row label="Cursor"><Segmented label="Cursor" value={settings.caretStyle} onChange={caretStyle => update({ caretStyle })} options={[{ value: 'keycap', label: 'Keycap' }, { value: 'line', label: 'Line' }, { value: 'block', label: 'Block' }, { value: 'underline', label: 'Under' }, { value: 'outline', label: 'Box' }]}/></Row>
+        <Row label="Cursor movement"><Segmented label="Cursor movement" value={settings.caretSmoothness} onChange={caretSmoothness => update({ caretSmoothness })} options={[{ value: 'off', label: 'Instant' }, { value: 'normal', label: 'Quick' }, { value: 'medium', label: 'Smooth' }, { value: 'high', label: 'Gliding' }]}/></Row>
+        <Row label="Numbers while typing"><Segmented label="Numbers while typing" value={settings.liveStatsStyle} onChange={liveStatsStyle => update({ liveStatsStyle })} options={[{ value: 'text', label: 'Large' }, { value: 'mini', label: 'Small' }, { value: 'hidden', label: 'Only time' }]}/></Row>
+        <Toggle label="Show the horse and track" checked={settings.showTrack} onChange={showTrack => update({ showTrack })}/>
+        <Toggle label="Scroll lines smoothly" checked={settings.smoothLineScroll} onChange={smoothLineScroll => update({ smoothLineScroll })}/>
+        <Toggle label="Remind me when typing is paused" note="Shows a message when you click away from the text." checked={settings.focusHint} onChange={focusHint => update({ focusHint })}/>
+      </Section>
+      <Section title="Mistakes and corrections">
+        <Row label="Show a mistake as"><Segmented label="Show a mistake as" value={settings.indicateTypos} onChange={indicateTypos => update({ indicateTypos })} options={[{ value: 'off', label: 'Marked letter' }, { value: 'below', label: 'Yours below' }, { value: 'replace', label: 'Yours instead' }]}/></Row>
+        <Row label="After a wrong key" note={{ off: 'Keep typing and fix it if you like.', letter: 'Wait at the letter until it is right.', word: 'Wait at the end of the word until it is right.' }[settings.stopOnError]}><Segmented label="After a wrong key" value={settings.stopOnError} onChange={stopOnError => update({ stopOnError })} options={[{ value: 'off', label: 'Keep going' }, { value: 'letter', label: 'Fix the letter' }, { value: 'word', label: 'Fix the word' }]}/></Row>
+        <Row label="Backspace reaches" note={{ last: 'Into the word before, if it has a mistake.', any: 'Back through every word.', word: 'Only within the word you are typing.', off: 'What you type stays typed.' }[backspace]}><Segmented label="Backspace reaches" value={backspace} onChange={value => update(backspaceRules[value]!)} options={[{ value: 'last', label: 'Last mistake' }, { value: 'any', label: 'Any word' }, { value: 'word', label: 'This word' }, { value: 'off', label: 'Nothing' }]}/></Row>
+        <Toggle label="Hide my mistakes until the end" checked={settings.blindMode} onChange={blindMode => update({ blindMode })}/>
+      </Section>
+      <Section title="Challenge">
+        <Row label="End the run" note="A strict way to practise accuracy."><Segmented label="End the run" value={settings.difficulty} onChange={difficulty => update({ difficulty })} options={[{ value: 'normal', label: 'At the finish' }, { value: 'expert', label: 'At a wrong word' }, { value: 'master', label: 'At a wrong key' }]}/></Row>
+        <Slider label="End if speed drops below" value={settings.minSpeed} min={0} max={200} step={5} show={value => value ? `${value} WPM` : 'Off'} onChange={minSpeed => update({ minSpeed })}/>
+        <Slider label="End if accuracy drops below" value={settings.minAccuracy} min={0} max={100} step={5} show={value => value ? `${value}%` : 'Off'} onChange={minAccuracy => update({ minAccuracy })}/>
+        <Toggle label="Finish on the last letter" note="Word runs end without a final Space, even with a mistake in the last word." checked={settings.quickEnd} onChange={quickEnd => update({ quickEnd })}/>
+      </Section>
+      <Section title="Sound">
+        <Toggle label="Click with each key" checked={settings.soundOnClick} onChange={soundOnClick => { update({ soundOnClick }); if (soundOnClick) playClickSound(settings.soundVolume); }}/>
+        <Toggle label="Low note on a mistake" checked={settings.soundOnError} onChange={soundOnError => { update({ soundOnError }); if (soundOnError) playErrorSound(settings.soundVolume); }}/>
+        <Slider label="Volume" value={settings.soundVolume} min={0} max={1} step={.1} show={value => `${Math.round(value * 100)}%`} onChange={soundVolume => { update({ soundVolume }); playClickSound(soundVolume); }}/>
+      </Section>
     </div>
   </section>;
 }
 
-// ─── Refined Helper Components ─────────────────────────────────────────────
-
-function Section({
-  title,
-  icon,
-  children,
-}: {
-  title: string;
-  icon: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return <section className="settings-section">
-    <header className="settings-section-heading"><span>{icon}</span><h2>{title}</h2></header>
-    <div className="settings-section-body">{children}</div>
-  </section>;
+const char = (value: string, status: CharState['status'], typed?: string): CharState => ({ char: value, status, typed });
+/** A frozen moment of typing that shows every choice below. */
+function Preview({ settings }: { settings: Settings }) {
+  const words = useMemo<WordState[]>(() => {
+    const sample = 'Settle in, breathe out, and let your fingers find the next word on their own.'.split(' ');
+    return sample.map((word, index) => ({ completed: index < 4, chars: [...word].map((letter, position) => index < 3 || (index === 3 && position !== 1) || (index === 4 && position < 1) ? char(letter, 'correct', letter) : index === 3 ? char(letter, 'incorrect', 'm') : char(letter, 'pending')) }));
+  }, []);
+  return <div className="settings-preview run-sheet" role="img" aria-label="Preview of the typing text"><div className="typing-area" data-highlight={settings.highlightWord || undefined} data-fade={settings.flipTestColors || undefined} data-blind={settings.blindMode || undefined} style={{ fontSize: `${settings.fontSize}rem`, lineHeight: settings.lineHeight, fontFamily: typingFont(settings.fontFamily) }}>
+    <div className="typing-content">{words.map((word, index) => <span className="word-slot" key={index}>{index === 4 ? <span className="word" data-current>{word.chars.map((letter, position) => <span className="char" data-status={letter.status} key={position}>{position === 1 && <i className="preview-caret" data-style={settings.caretStyle}/>}<b>{letter.char}</b></span>)}</span> : <Word word={word} wordIndex={index} current={false} indicateTypos={settings.indicateTypos}/>}<span className="gap"> </span></span>)}</div>
+  </div></div>;
 }
 
-function SettingRow({
-  label,
-  description,
-  icon,
-  children,
-}: {
-  label: string;
-  description?: string;
-  icon?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="settings-row">
-      <div className="settings-row-copy">
-        <div className="settings-row-label">{icon && <span>{icon}</span>}<span>{label}</span></div>
-        {description && <p>{description}</p>}
-      </div>
-      <div className="settings-row-control">{children}</div>
-    </div>
-  );
+function Section({ title, wide = false, children }: { title: string; wide?: boolean; children: ReactNode }) {
+  return <section className="sheet settings-section" data-wide={wide}><h2>{title}</h2>{children}</section>;
 }
-
-function ToggleRow({
-  label,
-  icon,
-  value,
-  onChange,
-}: {
-  label: string;
-  icon: React.ReactNode;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <div
-      role="switch" aria-checked={value} aria-label={label} tabIndex={0} onKeyDown={e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); onChange(!value); } }}
-      className="settings-toggle"
-      onClick={() => onChange(!value)}
-    >
-      <div className="settings-toggle-copy">
-        <span className="settings-toggle-icon">{icon}</span>
-        <span>{label}</span>
-      </div>
-      <div className="settings-switch-track" data-checked={value} aria-hidden="true">
-        <span className="settings-switch-thumb" />
-      </div>
-    </div>
-  );
+function Row({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
+  return <div className="settings-row"><div><p>{label}</p>{note && <small>{note}</small>}</div>{children}</div>;
 }
-
-function SliderRow({
-  label,
-  value,
-  min,
-  max,
-  step,
-  unit,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  unit: string;
-  onChange: (v: number) => void;
-}) {
-  const percentage = ((value - min) / (max - min)) * 100;
-  return (
-    <div className="settings-slider-row">
-      <div className="settings-slider-heading">
-        <span>{label}</span>
-        <output>{value}{unit ? ` ${unit}` : ''}</output>
-      </div>
-      <div className="settings-range">
-        <div className="settings-range-track"><span style={{ width: `${percentage}%` }} /></div>
-        <input
-          aria-label={label}
-          type="range"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
-          className="settings-range-input"
-        />
-        <span className="settings-range-thumb" style={{ left: `${percentage}%` }} aria-hidden="true" />
-      </div>
-    </div>
-  );
+function Toggle({ label, note, checked, onChange }: { label: string; note?: string; checked: boolean; onChange: (value: boolean) => void }) {
+  return <label className="settings-row settings-toggle"><span>{label}{note && <small>{note}</small>}</span><input type="checkbox" role="switch" className="switch" checked={checked} onChange={event => onChange(event.target.checked)}/></label>;
 }
-
-function SegmentedControl<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: Array<{ value: T; label: string }>;
-  value: T;
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div className="settings-segmented" role="group">
-      {options.map((opt) => {
-        const active = value === opt.value;
-        return (
-          <button
-            aria-pressed={active}
-            key={opt.value}
-            onClick={() => onChange(opt.value)}
-            className={active ? "active" : ""}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
-    </div>
-  );
+function Slider({ label, value, min, max, step, show, onChange }: { label: string; value: number; min: number; max: number; step: number; show: (value: number) => string; onChange: (value: number) => void }) {
+  const id = useId();
+  return <div className="settings-row settings-slider"><label htmlFor={id}>{label}</label><output htmlFor={id}>{show(value)}</output><input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={show(value)} onChange={event => onChange(Number(event.target.value))}/></div>;
 }

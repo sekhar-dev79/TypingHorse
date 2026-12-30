@@ -2,6 +2,7 @@ import { curriculum } from '../data/curriculum';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { addGuestSession, clearGuestStore, readGuestLessons, readGuestSessions, writeGuestLessons, writeGuestSessions } from '../lib/guestStore';
 
 export type SessionKind = 'test' | 'practice' | 'lesson' | 'game';
 export interface SavedSession { id: string; kind: SessionKind; mode: string; occurred_at: string; data: Record<string, unknown> }
@@ -16,20 +17,33 @@ const readQueue = (userId: string): QueueItem[] => {
 };
 const queueIdentity = (item: QueueItem) => item.type === 'session' ? `session:${item.session.id}` : `lesson:${item.index}`;
 // Fetch lightweight summaries at login; transcripts and timelines load only when opened.
-const summaryFields = ['configuration', 'settings', 'wpm', 'rawWpm', 'accuracy', 'consistency', 'elapsedMs', 'isFailed', 'failReason', 'correctChars', 'incorrectChars', 'extraChars', 'missedChars', 'backspaceCount', 'totalTyped', 'lessonIndex', 'passed', 'game', 'mode', 'difficulty', 'tempo', 'duration', 'activeSeconds', 'seconds', 'elapsed', 'score', 'stats', 'records', 'metrics', 'details', 'keyStats', 'outcome', 'attemptTracking', 'lessonTitle', 'targets', 'phase', 'assessmentPassed', 'curriculumVersion', 'practicePassed', 'instructionSeconds'];
+const summaryFields = ['configuration', 'settings', 'wpm', 'rawWpm', 'accuracy', 'consistency', 'elapsedMs', 'isFailed', 'failReason', 'correctChars', 'incorrectChars', 'extraChars', 'missedChars', 'backspaceCount', 'totalTyped', 'lessonIndex', 'passed', 'game', 'mode', 'difficulty', 'tempo', 'duration', 'activeSeconds', 'seconds', 'elapsed', 'score', 'stats', 'records', 'metrics', 'details', 'keyStats', 'outcome', 'attemptTracking', 'lessonTitle', 'targets', 'phase', 'assessmentPassed', 'curriculumVersion', 'practicePassed', 'instructionSeconds', 'slowPairs', 'confusions', 'typicalGapMs', 'review', 'placementStage'];
 const summarySelect = ['id', 'kind', 'mode', 'occurred_at', ...summaryFields.filter(field => field !== 'mode').map(field => `${field}:data->${field}`)].join(',');
 const mergeSessions = (a: SavedSession[], b: SavedSession[]) => [...new Map([...a, ...b].map(item => [item.id, item])).values()].sort((x, y) => x.occurred_at.localeCompare(y.occurred_at) || x.id.localeCompare(y.id));
 
 export const AccountContext = createContext<{
   user: User | null; loading: boolean; progress: Progress; notice: string; pending: number; syncAttempt: number;
   completeLesson: (index: number) => boolean; saveSession: (session: SavedSession) => boolean; retrySync: () => void;
-}>({ user: null, loading: true, progress: empty, notice: '', pending: 0, syncAttempt: 0, completeLesson: () => false, saveSession: () => false, retrySync: () => {} });
+  /** Runs kept in this browser while signed out, waiting to be added to an account. */
+  guestSessions: number; importGuest: () => void; clearGuest: () => void;
+}>({ user: null, loading: true, progress: empty, notice: '', pending: 0, syncAttempt: 0, completeLesson: () => false, saveSession: () => false, retrySync: () => {}, guestSessions: 0, importGuest: () => {}, clearGuest: () => {} });
+
+function summarise(lessons: number[], sessions: SavedSession[]): Progress {
+  const passed = sessions.filter(session => session.kind === 'lesson' && session.data.passed === true).map(session => session.data.lessonIndex);
+  return {
+    lessons: [...new Set([...lessons, ...passed.filter((index): index is number => typeof index === 'number' && index >= 0 && index < curriculum.length)])],
+    sessions,
+    results: sessions.filter(session => (session.kind === 'test' || session.kind === 'practice') && typeof session.data.wpm === 'number' && typeof session.data.accuracy === 'number').map(session => ({ id: session.id, date: session.occurred_at, wpm: session.data.wpm as number, accuracy: session.data.accuracy as number, mode: session.mode })),
+  };
+}
 
 export function AccountProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [lessons, setLessons] = useState<number[]>([]);
   const [sessions, setSessions] = useState<SavedSession[]>([]);
+  const [guestRuns, setGuestRuns] = useState<SavedSession[]>(readGuestSessions);
+  const [guestLessons, setGuestLessons] = useState<number[]>(readGuestLessons);
   const [loadNotice, setLoadNotice] = useState('');
   const [syncNotice, setSyncNotice] = useState('');
   const [storageNotice, setStorageNotice] = useState('');
@@ -127,7 +141,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [uid, retry, flush]);
 
   const enqueue = useCallback((item: QueueItem) => {
-    if (!uid) return false;
+    if (!uid) {
+      const stored = item.type === 'session' ? addGuestSession(readGuestSessions(), item.session) : [...new Set([...readGuestLessons(), item.index])];
+      const kept = item.type === 'session' ? writeGuestSessions(stored as SavedSession[]) : writeGuestLessons(stored as number[]);
+      if (item.type === 'session') setGuestRuns(stored as SavedSession[]); else setGuestLessons(stored as number[]);
+      setStorageNotice(kept ? '' : 'This browser would not keep your progress. It will last until you close the page.');
+      return true;
+    }
     try {
       const queue = readQueue(uid);
       if (!queue.some(entry => queueIdentity(entry) === queueIdentity(item))) queue.push(item);
@@ -151,7 +171,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const saveSession = useCallback((session: SavedSession) => enqueue({ type: 'session', session }), [enqueue]);
   const completeLesson = useCallback((index: number) => enqueue({ type: 'lesson', index, completedAt: new Date().toISOString() }), [enqueue]);
   const retrySync = useCallback(() => { setRetry(value => value + 1); void flush(); }, [flush]);
-  const progress = useMemo<Progress>(() => ({ lessons: [...new Set([...lessons, ...sessions.filter(session => session.kind === 'lesson' && session.data.passed === true && typeof session.data.lessonIndex === 'number' && session.data.lessonIndex >= 0 && session.data.lessonIndex < curriculum.length).map(session => session.data.lessonIndex as number)])], sessions, results: sessions.filter(session => (session.kind === 'test' || session.kind === 'practice') && typeof session.data.wpm === 'number' && typeof session.data.accuracy === 'number').map(session => ({ id: session.id, date: session.occurred_at, wpm: session.data.wpm as number, accuracy: session.data.accuracy as number, mode: session.mode })) }), [lessons, sessions]);
-  return <AccountContext.Provider value={{ user, loading, progress: historyOwner.current === uid ? progress : empty, notice, pending, syncAttempt: retry, completeLesson, saveSession, retrySync }}>{children}</AccountContext.Provider>;
+  const importGuest = useCallback(() => {
+    if (!uid) return;
+    const runs = readGuestSessions(), finished = readGuestLessons();
+    if ([...runs.map(session => enqueue({ type: 'session', session })), ...finished.map(index => enqueue({ type: 'lesson', index, completedAt: new Date().toISOString() }))].every(Boolean)) {
+      clearGuestStore(); setGuestRuns([]); setGuestLessons([]);
+    }
+  }, [uid, enqueue]);
+  const clearGuest = useCallback(() => { clearGuestStore(); setGuestRuns([]); setGuestLessons([]); }, []);
+  const progress = useMemo<Progress>(() => summarise(lessons, sessions), [lessons, sessions]);
+  const guestProgress = useMemo<Progress>(() => summarise(guestLessons, guestRuns), [guestLessons, guestRuns]);
+  return <AccountContext.Provider value={{ user, loading, progress: !uid ? guestProgress : historyOwner.current === uid ? progress : empty, notice, pending, syncAttempt: retry, completeLesson, saveSession, retrySync, guestSessions: guestRuns.length + guestLessons.length, importGuest, clearGuest }}>{children}</AccountContext.Provider>;
 }
 export const useAccount = () => useContext(AccountContext);

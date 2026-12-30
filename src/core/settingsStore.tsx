@@ -1,179 +1,105 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useReducer,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
 
-// ─── Settings Types ───────────────────────────────────────────────────────
+export type Difficulty = 'normal' | 'expert' | 'master';
+export type StopOnError = 'off' | 'letter' | 'word';
+export type ConfidenceMode = 'off' | 'on' | 'max';
+export type CaretStyle = 'keycap' | 'line' | 'block' | 'underline' | 'outline';
+export type CaretSmoothness = 'off' | 'normal' | 'medium' | 'high';
+export type IndicateTypos = 'off' | 'below' | 'replace';
+export type LiveStatsStyle = 'text' | 'mini' | 'hidden';
+export type TypingFont = 'mono' | 'sans' | 'typewriter' | 'system';
+export type Pace = 'off' | 'best' | 'target';
 
-export type Difficulty = "normal" | "expert" | "master";
-export type StopOnError = "off" | "letter" | "word";
-export type ConfidenceMode = "off" | "on" | "max";
-export type CaretStyle = "line" | "block" | "underline" | "outline";
-export type CaretSmoothness = "off" | "normal" | "medium" | "high";
-export type IndicateTypos = "off" | "below" | "replace";
-export type TapeMode = "off" | "word" | "letter";
-export type LiveStatsStyle = "text" | "mini" | "hidden";
-
+// The stored names stay as they were, so saved settings and past results keep their meaning.
 export interface Settings {
-  density: 'auto' | 'compact' | 'comfortable';
   visibleLines: number;
   lineHeight: number;
-  fontFamily: 'mono' | 'system';
-  focusHint: boolean;
+  fontSize: number;
+  fontFamily: TypingFont;
   highlightWord: boolean;
-  // Behavior
+  /** Fades typed text instead of colouring it. */
+  flipTestColors: boolean;
+  indicateTypos: IndicateTypos;
+  caretStyle: CaretStyle;
+  caretSmoothness: CaretSmoothness;
+  smoothLineScroll: boolean;
+  focusHint: boolean;
+  showTrack: boolean;
+  liveStatsStyle: LiveStatsStyle;
+
+  pace: Pace;
+  paceTarget: number;
+
   difficulty: Difficulty;
   blindMode: boolean;
   stopOnError: StopOnError;
   confidenceMode: ConfidenceMode;
-  quickEnd: boolean;
   freedomMode: boolean;
-  smoothLineScroll: boolean;
+  quickEnd: boolean;
+  /** Zero turns a limit off. */
+  minSpeed: number;
+  minAccuracy: number;
 
-  // Sound
   soundOnClick: boolean;
   soundOnError: boolean;
   soundVolume: number;
-
-  // Appearance
-  caretStyle: CaretStyle;
-  caretSmoothness: CaretSmoothness;
-  fontSize: number;
-  flipTestColors: boolean;
-  indicateTypos: IndicateTypos;
-  tapeMode: TapeMode;
-  tapeMargin: number;
-
-  // Live Stats
-  liveStatsStyle: LiveStatsStyle;
-  liveStatsOpacity: number;
-
-  // Thresholds
-  minSpeed: number; // 0 = disabled
-  minAccuracy: number; // 0 = disabled
 }
 
 export const defaultSettings: Settings = {
-  density: 'auto', visibleLines: 3, lineHeight: 1.6, fontFamily: 'mono', focusHint: true, highlightWord: false,
-  difficulty: "normal",
-  blindMode: false,
-  stopOnError: "off",
-  confidenceMode: "off",
-  quickEnd: false,
-  freedomMode: false,
-  smoothLineScroll: true,
-
-  soundOnClick: false,
-  soundOnError: false,
-  soundVolume: 0.5,
-
-  caretStyle: "line",
-  caretSmoothness: "medium",
-  fontSize: 2,
-  flipTestColors: false,
-  indicateTypos: "off",
-  tapeMode: "off",
-  tapeMargin: 50,
-
-  liveStatsStyle: "text",
-  liveStatsOpacity: 1,
-
-  minSpeed: 0,
-  minAccuracy: 0,
+  visibleLines: 4, lineHeight: 1.9, fontSize: 1.5, fontFamily: 'mono', highlightWord: true, flipTestColors: false, indicateTypos: 'off',
+  caretStyle: 'keycap', caretSmoothness: 'normal', smoothLineScroll: true, focusHint: true, showTrack: true, liveStatsStyle: 'text',
+  pace: 'off', paceTarget: 40,
+  difficulty: 'normal', blindMode: false, stopOnError: 'off', confidenceMode: 'off', freedomMode: false, quickEnd: false, minSpeed: 0, minAccuracy: 0,
+  soundOnClick: false, soundOnError: false, soundVolume: 0.5,
 };
 
-// ─── Local Storage Initialization ─────────────────────────────────────────
+const KEY = 'typinghorse-settings';
+const VERSION = 2;
+/** The look changed with version 2. Rules and sounds that someone chose earlier are kept. */
+const refreshed = ['visibleLines', 'lineHeight', 'fontSize', 'fontFamily', 'highlightWord', 'flipTestColors', 'caretStyle', 'caretSmoothness', 'liveStatsStyle'] as const;
 
-const STORAGE_KEY = "typinghorse-settings";
-
-function initSettings(initialState: Settings): Settings {
+export function readSettings(stored: string | null): Settings {
+  if (!stored) return defaultSettings;
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      // Merge stored settings with defaults so new settings get added safely
-      return { ...initialState, ...JSON.parse(stored) };
-    }
-  } catch (error) {
-    console.error("Failed to load settings from localStorage", error);
-  }
-  return initialState;
+    const saved: unknown = JSON.parse(stored);
+    if (!saved || typeof saved !== 'object') return defaultSettings;
+    const values = { ...(saved as Record<string, unknown>) };
+    if (values.version !== VERSION) for (const name of refreshed) delete values[name];
+    // Anything missing, unknown or of the wrong type falls back to the default.
+    return Object.fromEntries(Object.entries(defaultSettings).map(([name, fallback]) => [name, typeof values[name] === typeof fallback ? values[name] : fallback])) as unknown as Settings;
+  } catch { return defaultSettings; }
 }
 
-// ─── Reducer ──────────────────────────────────────────────────────────────
-
-type SettingsAction =
-  | {
-      type: "UPDATE";
-      payload: Partial<Settings>;
-    }
-  | {
-      type: "RESET";
-    };
-
-function settingsReducer(state: Settings, action: SettingsAction): Settings {
-  switch (action.type) {
-    case "UPDATE":
-      return { ...state, ...action.payload };
-    case "RESET":
-      return defaultSettings;
-    default:
-      return state;
-  }
-}
-
-// ─── Context ──────────────────────────────────────────────────────────────
+const fonts: Record<TypingFont, string> = {
+  mono: "'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace",
+  sans: "'Atkinson Hyperlegible Next Variable', system-ui, sans-serif",
+  typewriter: "'Courier Prime', 'Courier New', monospace",
+  system: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+};
+export const typingFont = (font: TypingFont) => fonts[font] ?? fonts.mono;
 
 interface SettingsContextValue {
   settings: Settings;
   updateSettings: (patch: Partial<Settings>) => void;
   resetSettings: () => void;
 }
-
 const SettingsContext = createContext<SettingsContextValue | null>(null);
+const reduce = (state: Settings, patch: Partial<Settings> | null): Settings => patch ? { ...state, ...patch } : defaultSettings;
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
-  // Pass initSettings to useReducer to safely load from local storage on mount
-  const [settings, dispatch] = useReducer(
-    settingsReducer,
-    defaultSettings,
-    initSettings,
-  );
-
-  // Automatically save to local storage whenever settings change
+  const [settings, dispatch] = useReducer(reduce, null, () => { try { return readSettings(localStorage.getItem(KEY)); } catch { return defaultSettings; } });
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-    } catch (error) {
-      console.error("Failed to save settings to localStorage", error);
-    }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...settings, version: VERSION })); } catch { /* Settings still apply for this visit. */ }
   }, [settings]);
-
-  useEffect(() => { document.documentElement.dataset.density = settings.density; }, [settings.density]);
-
-  const updateSettings = (patch: Partial<Settings>) => {
-    dispatch({ type: "UPDATE", payload: patch });
-  };
-
-  const resetSettings = () => {
-    dispatch({ type: "RESET" });
-  };
-
-  return (
-    <SettingsContext.Provider
-      value={{ settings, updateSettings, resetSettings }}
-    >
-      {children}
-    </SettingsContext.Provider>
-  );
+  useEffect(() => { document.documentElement.style.setProperty('--typing-font', typingFont(settings.fontFamily)); }, [settings.fontFamily]);
+  const updateSettings = useCallback((patch: Partial<Settings>) => dispatch(patch), []);
+  const resetSettings = useCallback(() => dispatch(null), []);
+  const value = useMemo(() => ({ settings, updateSettings, resetSettings }), [settings, updateSettings, resetSettings]);
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
 
 export function useSettings(): SettingsContextValue {
-  const ctx = useContext(SettingsContext);
-  if (!ctx) {
-    throw new Error("useSettings must be used within SettingsProvider");
-  }
-  return ctx;
+  const context = useContext(SettingsContext);
+  if (!context) throw new Error('useSettings must be used within SettingsProvider');
+  return context;
 }

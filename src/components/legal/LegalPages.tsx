@@ -1,19 +1,20 @@
-import { ArrowLeft, ExternalLink, ShieldCheck, FileText, MessageSquare } from 'lucide-react';
-import type { AppMode } from '../../App';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
+import type { AppMode } from '../../app/routes';
 
 type LegalPageMode = Extract<AppMode, 'privacy' | 'terms' | 'support'>;
 export function LegalPage({ page, onNavigate }: { page: LegalPageMode; onNavigate: (mode: AppMode) => void }) {
-  const titles = { privacy: 'Privacy', terms: 'Terms of use', support: 'Support & feedback' };
-  const Icon = page === 'privacy' ? ShieldCheck : page === 'terms' ? FileText : MessageSquare;
+  const titles = { privacy: 'Privacy', terms: 'Terms of use', support: 'Support and feedback' };
   return <article className="legal-page">
-    <button className="legal-back" onClick={() => onNavigate('test')}><ArrowLeft size={15}/> Back to TypingHorse</button>
-    <header className="legal-heading"><Icon size={22}/><div><p className="eyebrow">TYPINGHORSE</p><h1>{titles[page]}</h1><p>Last updated: November 11, 2026</p></div></header>
+    <header className="page-heading"><div><h1>{titles[page]}</h1><p>Last updated: December 30, 2026</p></div><button type="button" className="secondary-button" onClick={() => onNavigate('today')}><ArrowLeft size={18}/> Back to TypingHorse</button></header>
     {page === 'privacy' && <div className="legal-copy">
       <p>TypingHorse is a typing practice and learning app. This page explains the information the app may process when you use it.</p>
       <h2>Information stored</h2><p>If you create an account, the app uses your username and authentication credentials to provide access. Passwords are handled by Supabase Authentication and are not stored as readable text by TypingHorse.</p>
-      <p>When you use the app, it may save your typing tests, practice sessions, lesson progress, game results, settings, and related activity so your progress can be shown across sessions. These records may include scores, selected modes and vocabulary, timestamps, and time spent.</p>
-      <h2>Where it is stored</h2><p>Account and activity data is stored using Supabase, the backend service configured for TypingHorse. The app is hosted on Vercel. These services process data to provide the app.</p>
-      <h2>Your choices</h2><p>You can use available account controls to sign out. To ask a question about your data or request account and data deletion, contact the developer using the GitHub link on the Support &amp; feedback page. A deletion request may require enough information to identify your account.</p>
+      <p>When you use the app, it may save your typing tests, practice sessions, lesson progress, game results, settings, and related activity so your progress can be shown across sessions. These records may include scores, selected modes and vocabulary, timestamps, time spent, and which keys you mistype or type slowly.</p>
+      <p>You can use the app without an account. Your latest 200 results, your lessons, goals and settings are then kept only in this browser. Clearing the browser’s site data removes them. If you create an account later, you can choose to add these results to it.</p>
+      <p>Text that you paste into “Your own text” stays in this browser. It is not saved with your results or sent to your account.</p>
+      <p>The Dictation game reads words aloud with your browser’s own speech feature. Some browsers use an online voice service for this, which then receives the words being read.</p>
+      <h2>Where it is stored</h2><p>When you are signed in, account and activity data is stored using Supabase, the backend service configured for TypingHorse. The app is hosted on Vercel. These services process data to provide the app.</p>
+      <h2>Your choices</h2><p>You can use available account controls to sign out. To ask a question about your data or request account and data deletion, contact the developer using the GitHub link on the Support and feedback page. A deletion request may require enough information to identify your account.</p>
       <h2>Children and sensitive information</h2><p>Do not enter sensitive personal information into usernames or other app fields. If you are not legally able to agree to these terms in your location, use the app with a parent or guardian.</p>
       <h2>Changes</h2><p>This notice may be updated as the app changes. Continued use after an update means you have seen the revised notice.</p>
     </div>}
@@ -23,7 +24,7 @@ export function LegalPage({ page, onNavigate }: { page: LegalPageMode; onNavigat
       <h2>Using the service</h2><p>TypingHorse is provided for typing practice, learning, and entertainment. Features may change, be unavailable, or contain errors. Do not rely on the app as a secure place to store important information.</p>
       <h2>Your content and data</h2><p>You retain rights to information you provide. You allow TypingHorse to process it as needed to operate the app, save progress, and display your activity to you.</p>
       <h2>Availability and liability</h2><p>The service is provided “as is” to the extent allowed by law. To the extent permitted by applicable law, the developer is not liable for indirect loss resulting from use or inability to use the service. Nothing here limits rights that cannot legally be limited.</p>
-      <h2>Updates and contact</h2><p>These terms may be updated as the app develops. For questions, use the Support &amp; feedback page.</p>
+      <h2>Updates and contact</h2><p>These terms may be updated as the app develops. For questions, use the Support and feedback page.</p>
     </div>}
     {page === 'support' && <div className="legal-copy">
       <p>Found a bug, have an idea, or need help with your account? Reach the developer through GitHub.</p>

@@ -1,64 +1,93 @@
-import { CourseLesson } from './CourseLesson';
-import { useMemo, useState } from 'react';
-import { ArrowRight, Check, Keyboard, Sparkles, Target } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Lock, RefreshCw } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import type { AppMode } from '../../app/routes';
+import { accuracyFor, CLASSIC_STAGE, courseKeys, courseParts, knownKeys, newKey, placedStage, type CoursePart } from '../../data/course';
+import { canOpenLesson, coreLessons, curriculum, isCore, learningStages, nextLesson, stageLessons, type LearningLesson } from '../../data/curriculum';
 import { useAccount } from '../../hooks/useAccount';
-import { curriculum, canOpenLesson, learningOrder, learningStages, type LearningLesson } from '../../data/curriculum';
-import { readGoals } from '../../lib/learningGoals';
-import { keyEvidence } from '../../lib/skillInsights';
-import { WORD_LIST } from '../../data/words';
+import { useGoals } from '../../hooks/useGoals';
+import { dueReviews } from '../../lib/review';
+import { supabase } from '../../lib/supabase';
+import { describeKey, keyLabel } from '../../utils/fingerGuide';
+import { Horse } from '../brand/Horse';
+import { Keyboard } from '../keyboard/Keyboard';
+import { CourseLesson } from './CourseLesson';
 import './learn.css';
 
-export function Learn({ onProfile }: { onProfile: () => void }) {
+type Open = { index: number; review?: boolean } | { part: CoursePart };
+/** Lessons anyone can take before making an account, where accounts are available. */
+const freeLessons = [...stageLessons(0, true), ...stageLessons(1, true).slice(0, 5)];
+
+export function Learn({ onNavigate }: { onNavigate: (mode: AppMode) => void }) {
   const { user, progress, loading, notice } = useAccount();
-  const [selected, setSelected] = useState<number | null>(null), [stage, setStage] = useState(0);
-  const guestFreeLessons = useMemo(() => [
-    ...learningOrder.filter(index => curriculum[index]?.stage === 0).slice(0, 6),
-    ...learningOrder.filter(index => curriculum[index]?.stage === 1).slice(0, 5),
-  ], []);
-  const [guestCompleted, setGuestCompleted] = useState<number[]>(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem('th-guest-lessons') ?? '[]');
-      return Array.isArray(stored) ? stored.filter((id): id is number => Number.isInteger(id)) : [];
-    } catch { return []; }
-  });
-  const guestNext = guestFreeLessons.find(index => !guestCompleted.includes(index)) ?? -1;
-  const next = learningOrder.find(index => !progress.lessons.includes(index)) ?? -1;
-  const previewIndex = guestNext >= 0 ? guestNext : guestFreeLessons[0] ?? 0;
-  const goals = readGoals(user?.user_metadata.learningGoals);
-  const allowed = curriculum[next]?.allowed ?? (curriculum[next]?.stage === 0 ? 'fj' : 'abcdefghijklmnopqrstuvwxyz ');
-  const weak = useMemo(() => keyEvidence([...progress.sessions].sort((a,b)=>a.occurred_at.localeCompare(b.occurred_at)).slice(-30)).filter(row => row.attempts >= 10 && row.errors > 0 && allowed.includes(row.key)).slice(0, 3).map(row => row.key), [progress.sessions, allowed]);
-  const drill = useMemo<LearningLesson>(() => {
-    const keys = weak.length ? weak : [...allowed.split(' ').join('')].slice(0, 2);
-    const words = WORD_LIST.filter(word => [...word].every(key => allowed.includes(key)) && keys.some(key => word.includes(key.toLowerCase()))).slice(0, 16);
-    return { title: weak.length ? 'Your focus drill' : 'A steady home row', keys: keys.join(' · '), tip: 'Slow down on the tricky transitions. Build a reliable movement before trying to go faster.', text: [...keys.map(key => `${key}${key}${key}${key}`), ...words].join(allowed.includes(' ') ? ' ' : ''), stage: 0, speed: 15 };
-  }, [weak.join(''), allowed]);
-  const reviews = useMemo(() => progress.lessons.map(index => { const attempts = progress.sessions.filter(s => s.kind==='lesson' && s.data.lessonIndex===index).sort((a,b)=>b.occurred_at.localeCompare(a.occurred_at)); const latest=attempts[0]; const days=latest?(Date.now()-Date.parse(latest.occurred_at))/86400000:0; return {index,days}; }).filter(row=>row.days>=3 && curriculum[row.index]?.stage!==0).sort((a,b)=>b.days-a.days).slice(0,3),[progress.lessons,progress.sessions]);
-  const choose = (index: number) => {
-    const guestPreview = !user && guestFreeLessons.includes(index);
-    const guestUnlocked = guestPreview && (guestCompleted.includes(index) || index === guestNext);
-    if (index >= 0 && (user ? !canOpenLesson(index, progress.lessons) : !guestUnlocked)) { setSelected(null); return; }
-    setSelected(index);
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  };
-  if (selected !== null && (user || guestFreeLessons.includes(selected))) return <CourseLesson key={`${user?.id ?? 'guest'}-${selected}`} lesson={selected === -1 ? drill : curriculum[selected]!} index={selected} goals={goals} preview={!user} onBack={() => setSelected(null)} onNext={() => {
-    if (!user) {
-      const completed = [...new Set([...guestCompleted, selected])];
-      setGuestCompleted(completed);
-      localStorage.setItem('th-guest-lessons', JSON.stringify(completed));
-      const nextGuest = guestFreeLessons.find(index => !completed.includes(index));
-      if (nextGuest !== undefined) setSelected(nextGuest);
-      else setSelected(null);
-      return;
-    }
-    const orderIndex = learningOrder.indexOf(selected);
-    if (selected >= 0 && orderIndex < learningOrder.length - 1) choose(learningOrder[orderIndex + 1]!);
-    else setSelected(null);
-  }}/>;
-  return <section className="learning-path"><header className="learning-heading"><h1>Learning path</h1><button className="secondary-button" onClick={onProfile}><Target size={15}/> My goals</button></header>
-    <div className="learning-progress"><span>{user ? `${progress.lessons.length} / ${curriculum.length} mastered` : `${guestCompleted.length} / ${guestFreeLessons.length} free lessons complete`}</span><progress max={user ? curriculum.length : guestFreeLessons.length} value={user ? progress.lessons.length : guestCompleted.length}/><span>{goals.accuracy}% accuracy · {goals.focus === 'accuracy' ? 'accuracy first' : `${goals.wpm} WPM target`}</span></div>
+  const { goals } = useGoals();
+  const [open, setOpen] = useState<Open | null>(null);
+  const gated = !!supabase && !user;
+  const mastered = progress.lessons;
+  const placed = useMemo(() => placedStage(progress.sessions), [progress.sessions]);
+  const next = nextLesson(mastered, placed);
+  const blocked = gated && next !== undefined && !freeLessons.includes(next);
+  const reviews = useMemo(() => dueReviews(progress.sessions).filter(row => curriculum[row.index] && !curriculum[row.index]!.question && row.index < curriculum.length).slice(0, 4), [progress.sessions]);
+  const canOpen = useCallback((index: number) => canOpenLesson(index, mastered, placed) && (!gated || freeLessons.includes(index) || mastered.includes(index)), [mastered, placed, gated]);
+  const go = useCallback((target: Open | null) => { setOpen(target); window.scrollTo({ top: 0, behavior: 'instant' }); }, []);
+
+  if (open && 'part' in open) {
+    const { part } = open, after = Math.max(...part.stages) + 1;
+    const lesson: LearningLesson = { title: `Skip ${part.name}?`, keys: 'Check', tip: '', text: part.check!.words, stage: after - 1, speed: part.check!.wpm };
+    return <CourseLesson key={part.name} lesson={lesson} index={-1} goalAccuracy={part.check!.accuracy} placement={after} onBack={() => go(null)} onNext={() => go(null)}/>;
+  }
+  if (open && 'index' in open && curriculum[open.index]) {
+    const { index, review } = open;
+    const following = review ? undefined : isCore(index) ? nextLesson([...mastered, index], placed) : undefined;
+    const reachable = following !== undefined && (!gated || freeLessons.includes(following)) ? following : undefined;
+    return <CourseLesson key={`${index}-${review}`} lesson={curriculum[index]!} index={index} review={review} goalAccuracy={goals.accuracy} next={reachable === undefined ? null : curriculum[reachable]!} onBack={() => go(null)} onNext={() => go(reachable === undefined ? null : { index: reachable })}/>;
+  }
+
+  const known = knownKeys(mastered, placed), done = coreLessons.filter(index => mastered.includes(index)).length;
+  const upcoming = next === undefined ? null : curriculum[next]!, key = upcoming ? newKey(upcoming) : null;
+  const currentStage = upcoming?.stage ?? 14;
+  return <section className="learn">
+    <header className="page-heading"><div><h1>Learn</h1><p>One key at a time, then words, then speed. Most lessons take a minute.</p></div></header>
     {notice && <p role="status" className="info-banner">{notice}</p>}
-    <div className="learning-launch"><div><Sparkles size={22}/><div><small>{!user ? 'FREE GUEST PATH' : 'RECOMMENDED NEXT'}</small><h2>{!user ? guestNext >= 0 ? curriculum[previewIndex]!.title : 'Free lessons complete' : next === -1 ? 'Revisit a favorite lesson' : curriculum[next]!.title}</h2></div><button className="primary-button" disabled={loading || (!user && guestNext < 0)} onClick={() => choose(!user ? previewIndex : next === -1 ? 0 : next)}>{!user ? guestNext >= 0 ? guestCompleted.length ? 'Continue' : 'Start learning' : 'Create account to continue' : 'Continue'} <ArrowRight size={15}/></button></div><div className="learning-drill"><Keyboard size={21}/><div><small>PERSONAL PRACTICE</small><h2>{weak.length ? `Give ${weak.join(', ')} a little care` : 'Warm up your hands'}</h2></div><button className="secondary-button" disabled={!user || loading} onClick={() => choose(-1)}>Start drill</button></div></div>
-    {reviews.length>0 && <section className="activity-card"><h2>A short refresher</h2><div className="button-row">{reviews.map(row=><button className="secondary-button" key={row.index} onClick={()=>choose(row.index)}>{curriculum[row.index]!.title} · {Math.floor(row.days)} days</button>)}</div></section>}
-    <div className="curriculum-layout"><nav className="learning-stages" aria-label="Learning stages">{learningStages.map((item, index) => { const stageLessons = learningOrder.filter(lessonIndex => curriculum[lessonIndex]?.stage === index); const count = user ? stageLessons.filter(lessonIndex => progress.lessons.includes(lessonIndex)).length : stageLessons.filter(lessonIndex => guestCompleted.includes(lessonIndex)).length; const freeCount = guestFreeLessons.filter(lessonIndex => curriculum[lessonIndex]?.stage === index).length; return <button key={item.name} aria-current={stage === index ? 'step' : undefined} onClick={() => setStage(index)}><span>{count === stageLessons.length && stageLessons.length > 0 ? <Check size={16}/> : String(index + 1).padStart(2, '0')}</span><strong>{item.name}<small>{user ? `${count} / ${stageLessons.length} mastered` : `${count} complete${freeCount ? ` · ${freeCount} free` : ''}`}</small></strong></button>; })}</nav><section className="stage-lessons"><div className="stage-heading"><h2>{learningStages[stage]!.name}</h2>{!user&&stage===0&&<p>Try all 6 starter lessons for free.</p>}{!user&&stage===1&&<p>Start with 5 home row lessons. Your progress stays on this device.</p>}</div><div className="path-lesson-grid">{learningOrder.map(index => { const lesson = curriculum[index]!; const guestFree = !user && guestFreeLessons.includes(index); const guestUnlocked = guestFree && (guestCompleted.includes(index) || index === guestNext); const locked = !canOpenLesson(index, progress.lessons); const completed = user ? progress.lessons.includes(index) : guestCompleted.includes(index); return lesson.stage === stage && <button key={index} disabled={loading || (!user && !guestUnlocked) || (!!user && locked)} className="path-lesson" data-mastered={completed} onClick={() => choose(index)}><div><span>LESSON {learningOrder.indexOf(index) + 1}</span>{completed ? <Check size={17}/> : <ArrowRight size={17}/>}</div><h3>{lesson.title}</h3><small>{lesson.keys}</small><footer>{completed ? 'Review lesson' : guestFree ? guestUnlocked ? 'Start free lesson' : 'Free lesson · complete above first' : user ? locked ? 'Complete earlier lessons first' : lesson.question ? 'Understand & try' : 'Learn & practice' : 'Sign in to unlock'}<span>{lesson.question ? 'Quick activity' : `${lesson.text.split(' ').length} words`}</span></footer></button>; })}</div><p className="learning-note">Complete lessons in order. Mastery requires two successful independent assessments.</p></section></div>
+    <div className="learn-top">
+      <section className="learn-next" aria-labelledby="next-title">
+        <span className="next-key" aria-hidden="true">{key ? keyLabel(key) : upcoming ? done + 1 : <Check size={44}/>}</span>
+        <div><p>{blocked ? 'The free lessons are done' : upcoming ? done ? 'Next lesson' : 'First lesson' : 'Course complete'}</p>
+          <h2 id="next-title">{upcoming ? upcoming.title : 'You finished every lesson'}</h2>
+          <p className="learn-next-tip">{blocked ? 'Create a free account to carry on with the rest of the course. What you have done so far can move with you.' : key ? describeKey(key) : upcoming ? upcoming.tip : 'Keep your hands sharp with drills and games.'}</p>
+          {blocked ? <button type="button" className="primary-button button-large" onClick={() => document.querySelector<HTMLButtonElement>('.account-trigger')?.click()}>Create an account <ArrowRight size={20}/></button>
+            : upcoming ? <button type="button" className="primary-button button-large" disabled={loading} onClick={() => go({ index: next! })}>{done ? 'Continue' : 'Start'} <ArrowRight size={20}/></button>
+            : <button type="button" className="primary-button button-large" onClick={() => onNavigate('practice')}>Go to practice <ArrowRight size={20}/></button>}
+        </div>
+      </section>
+      <section className="sheet learn-keys"><h2>{known.length ? `${known.length} of ${courseKeys.length} keys learned` : 'Your keyboard'}</h2><Keyboard label={`Keyboard showing the ${known.length} keys you have learned`} learned={known} next={key ?? undefined}/>
+        <p className="learn-progress"><progress max={coreLessons.length} value={done} aria-label="Lessons done"/><span>{done} of {coreLessons.length} lessons</span></p></section>
+    </div>
+    {reviews.length > 0 && <section className="learn-reviews" aria-labelledby="review-title"><RefreshCw size={24} aria-hidden="true"/><div><h2 id="review-title">Quick look back</h2><p>Checking a lesson just before you forget it is what makes it stay.</p></div><div className="review-buttons">{reviews.map(row => <button type="button" className="secondary-button" key={row.index} onClick={() => go({ index: row.index, review: true })}>{curriculum[row.index]!.title}</button>)}</div></section>}
+    <div className="course">{courseParts.map(part => <Part key={part.name} part={part} current={part.stages.includes(currentStage)} mastered={mastered} placed={placed} next={blocked ? undefined : next} gated={gated} canOpen={canOpen} onOpen={index => go({ index })} onCheck={() => go({ part })}/>)}
+      <details className="course-part course-classic"><summary><div><h2>Classic lessons</h2><p>{learningStages[CLASSIC_STAGE]!.description}</p></div><ChevronDown size={22}/></summary><LessonKeys lessons={learningStages.length ? [...stageLessons(CLASSIC_STAGE, false)] : []} mastered={mastered} canOpen={canOpen} onOpen={index => go({ index })}/></details>
+    </div>
+    <p className="quiet">Lessons need {accuracyFor(curriculum[coreLessons[10]!]!, goals.accuracy)}% accuracy to begin with and more later on. Speed only counts from “30 words a minute” onwards.</p>
   </section>;
+}
+
+function Part({ part, current, mastered, placed, next, gated, canOpen, onOpen, onCheck }: { part: CoursePart; current: boolean; mastered: number[]; placed: number; next?: number; gated: boolean; canOpen: (index: number) => boolean; onOpen: (index: number) => void; onCheck: () => void }) {
+  const lessons = part.stages.flatMap(stage => stageLessons(stage, true)), done = lessons.filter(index => mastered.includes(index)).length;
+  const skipped = Math.max(...part.stages) < placed && done < lessons.length;
+  const canCheck = part.check && !gated && done < lessons.length && !skipped && Math.min(...part.stages) <= Math.max(placed, next === undefined ? 0 : curriculum[next]!.stage);
+  return <details className="course-part" open={current} data-done={done === lessons.length}>
+    <summary><Horse gait={part.gait}/><div><h2>{part.name}</h2><p>{part.goal}</p></div><span className="part-count">{done === lessons.length ? <><Check size={18}/> Done</> : skipped ? 'Skipped' : `${done} of ${lessons.length}`}</span><ChevronDown size={22}/></summary>
+    {canCheck && <p className="part-check">Know this already? <button type="button" className="text-button" onClick={onCheck}>Take a one-minute check and skip it</button></p>}
+    {part.stages.map(stage => { const extra = stageLessons(stage, false), extraOpen = extra.some(canOpen); return <section className="course-stage" key={stage}>
+      <h3>{learningStages[stage]!.name}</h3><p>{learningStages[stage]!.description}</p>
+      <LessonKeys lessons={stageLessons(stage, true)} mastered={mastered} next={next} canOpen={canOpen} onOpen={onOpen}/>
+      {extraOpen && <details className="stage-extra"><summary>More practice at this level</summary><LessonKeys lessons={extra} mastered={mastered} canOpen={canOpen} onOpen={onOpen}/></details>}
+    </section>; })}
+  </details>;
+}
+
+function LessonKeys({ lessons, mastered, next, canOpen, onOpen }: { lessons: number[]; mastered: number[]; next?: number; canOpen: (index: number) => boolean; onOpen: (index: number) => void }) {
+  return <ol className="lesson-keys">{lessons.map(index => {
+    const lesson = curriculum[index]!, key = newKey(lesson), done = mastered.includes(index), open = canOpen(index);
+    return <li key={index}><button type="button" className="lesson-key" data-letter={key ? true : undefined} data-state={index === next ? 'next' : done ? 'done' : open ? 'open' : 'locked'} disabled={!open} onClick={() => onOpen(index)} aria-label={`${key ? `${keyLabel(key)}, ` : ''}${lesson.title}${done ? ', done' : index === next ? ', next lesson' : open ? '' : ', locked'}`} title={key ? lesson.title : undefined}>{key ? keyLabel(key) : lesson.title}{done && !key ? <Check size={16}/> : !open && !key ? <Lock size={14}/> : null}</button></li>;
+  })}</ol>;
 }

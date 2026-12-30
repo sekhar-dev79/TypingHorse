@@ -1,22 +1,51 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChartNoAxesColumn } from 'lucide-react';
 import { useAccount } from '../../hooks/useAccount';
-import { activityRow, durationLabel, localDay, streaks } from '../../lib/activity';
-import { readGoals } from '../../lib/learningGoals';
-import { curriculum, learningOrder } from '../../data/curriculum';
-import { GoalSettings } from './GoalSettings';
-import { SkillInsights } from './SkillInsights';
-import './activity.css';
-import './profile.css';
+import { useGoals } from '../../hooks/useGoals';
+import { gaitFor, nextGait } from '../../lib/gaits';
+import type { LearningGoals } from '../../lib/learningGoals';
+import { dayPlan } from '../../lib/plan';
+import { GaitScale } from '../results/ResultScreen';
+import './progress.css';
 
+const same = (a: LearningGoals, b: LearningGoals) => a.wpm === b.wpm && a.accuracy === b.accuracy && a.minutes === b.minutes;
+
+/** Three goals, each beside where the person stands now. */
 export default function ProfilePage({ onActivity, onLearn }: { onActivity: () => void; onLearn: () => void }) {
-  const { user, progress, loading, notice, pending } = useAccount();
-  const rows = useMemo(() => progress.sessions.map(activityRow), [progress.sessions]);
-  const habits = useMemo(() => streaks(rows), [rows]);
-  if (!user) return <section className="activity-page activity-empty"><h1>Your personal typing space.</h1><p>Sign in above to set goals, follow your learning path, and discover your strengths.</p></section>;
-  const goals = readGoals(user.user_metadata.learningGoals);
-  const todaySeconds = rows.filter(row => localDay(row.timestamp) === localDay(new Date())).reduce((sum, row) => sum + (row.seconds ?? 0), 0);
-  const allSeconds = rows.reduce((sum, row) => sum + (row.seconds ?? 0), 0);
-  const next = learningOrder.find(index => !progress.lessons.includes(index)) ?? -1;
-  const username = String(user.user_metadata.username ?? 'Typist');
-  return <section className="activity-page profile-page" aria-labelledby="profile-title"><header className="profile-heading"><div className="profile-avatar" aria-hidden="true">{username.slice(0, 2).toUpperCase()}</div><div className="profile-identity"><h1 id="profile-title">{username}</h1>{user.created_at && <p>Member since {new Date(user.created_at).toLocaleDateString()}</p>}</div><button className="secondary-button" onClick={onActivity}>View activity <span aria-hidden="true">→</span></button></header><p className="activity-sync" role="status">{loading ? 'Loading your progress…' : notice || (pending ? `${pending} updates waiting to sync.` : 'Progress synced')}</p><div className="profile-summary"><div><span>Recorded practice</span><strong>{durationLabel(allSeconds)}</strong></div><div><span>Current streak</span><strong>{habits.current} <small>days</small></strong></div><div><span>Lessons mastered</span><strong>{progress.lessons.length}<small> / {curriculum.length}</small></strong></div></div><div className="profile-next"><section className="activity-card"><div className="activity-card-heading"><h2>Today</h2><span>{goals.minutes} min goal</span></div><div className="profile-goal-progress"><strong>{durationLabel(todaySeconds)}</strong><span>of daily practice</span></div><progress max={goals.minutes * 60} value={Math.min(goals.minutes * 60, todaySeconds)}/></section><section className="activity-card"><div className="activity-card-heading"><h2>Next lesson</h2></div><h3 className="profile-next-title">{next < 0 ? 'Keep your skills fresh' : curriculum[next]!.title}</h3><button className="primary-button" onClick={onLearn}>{next < 0 ? 'Revisit learning' : 'Continue learning'} <span aria-hidden="true">→</span></button></section></div><SkillInsights sessions={progress.sessions} onTrain={onLearn}/><section className="activity-card"><div className="activity-card-heading"><div><h2>Training goals</h2></div></div><GoalSettings/></section></section>;
+  const { user, progress } = useAccount();
+  const { goals, saveGoals } = useGoals();
+  const [draft, setDraft] = useState(goals), [status, setStatus] = useState<'' | 'saving' | 'saved' | 'failed'>('');
+  const stored = useRef(goals);
+  // Goals can arrive after the page, once the account has loaded.
+  useEffect(() => { if (!same(stored.current, goals)) { setDraft(value => same(value, stored.current) ? goals : value); stored.current = goals; } }, [goals]);
+  const plan = useMemo(() => dayPlan(progress.sessions, progress.lessons), [progress.sessions, progress.lessons]);
+  const set = (key: keyof LearningGoals, value: number) => { setDraft(old => ({ ...old, [key]: value })); setStatus(''); };
+  async function save(event: React.FormEvent) {
+    event.preventDefault(); setStatus('saving');
+    try { await saveGoals(draft); setStatus('saved'); } catch { setStatus('failed'); }
+  }
+  const minutes = plan.secondsToday / 60, speed = plan.speed, accuracy = plan.accuracy;
+  const suggestion = speed === null ? null : Math.min(200, Math.ceil((speed + 4) / 5) * 5);
+  const changed = !same(draft, goals);
+  return <section className="goals-page">
+    <header className="page-heading"><div><h1>Goals</h1><p>{user ? `${user.user_metadata.username ?? 'Your'} account, since ${new Date(user.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}. ` : ''}Small goals you reach beat big ones you do not.</p></div><button type="button" className="secondary-button" onClick={onActivity}><ChartNoAxesColumn size={18}/> See my progress</button></header>
+    <form className="goal-cards" onSubmit={save}>
+      <Goal title="Every day" value={draft.minutes} unit={draft.minutes === 1 ? 'minute' : 'minutes'} min={3} max={60} onChange={value => set('minutes', value)} label="Minutes a day" now={`${minutes ? minutes < 10 ? Math.round(minutes * 10) / 10 : Math.round(minutes) : 'No'} minutes today`} share={minutes / draft.minutes} note="Ten minutes on most days does more than an hour on Sunday."/>
+      <Goal title="Accuracy" value={draft.accuracy} unit="%" min={95} max={100} onChange={value => set('accuracy', value)} label="Accuracy goal in percent" now={accuracy === null ? 'No runs yet' : `${Math.round(accuracy * 10) / 10}% lately`} share={accuracy === null ? 0 : Math.max(0, 1 - Math.max(0, draft.accuracy - accuracy) / 10)} note="Lessons ask for this much too, easing you in at the start."/>
+      <Goal title="Speed" value={draft.wpm} unit="WPM" min={10} max={200} step={5} onChange={value => set('wpm', value)} label="Speed goal in words a minute" now={speed === null ? 'No runs yet' : `${speed} WPM lately, a ${gaitFor(speed).label.toLowerCase()}`} share={speed === null ? 0 : speed / draft.wpm} note="It is the dashed line on your progress chart. Speed follows accuracy.">
+        {suggestion !== null && suggestion !== draft.wpm && speed! < 200 && <button type="button" className="text-button" onClick={() => set('wpm', suggestion)}>Try {suggestion} WPM next</button>}
+      </Goal>
+      <div className="goal-save"><button type="submit" className="primary-button" disabled={!changed || status === 'saving'}>{status === 'saving' ? 'Saving…' : 'Save my goals'}</button><p role="status" className={status === 'failed' ? 'form-error' : 'quiet'}>{status === 'failed' ? 'Your goals could not be saved. Check your connection and try again.' : status === 'saved' && !changed ? user ? 'Saved to your account.' : 'Saved in this browser.' : changed ? 'Not saved yet.' : ''}</p></div>
+    </form>
+    <section className="sheet goal-gaits"><h2>{speed === null ? 'Four gaits' : `You type at a ${gaitFor(speed).label.toLowerCase()}`}</h2><p className="quiet">{speed === null ? 'Take a short test or lesson to see which one is yours.' : nextGait(speed) ? `${nextGait(speed)!.missing} WPM more makes it a ${nextGait(speed)!.gait.label.toLowerCase()}.` : 'There is no faster gait. Now make it effortless.'}</p><GaitScale wpm={speed}/>{speed === null && <div className="button-row"><button type="button" className="secondary-button" onClick={onLearn}>Open the course</button></div>}</section>
+  </section>;
+}
+
+function Goal({ title, value, unit, min, max, step = 1, onChange, label, now, share, note, children }: { title: string; value: number; unit: string; min: number; max: number; step?: number; onChange: (value: number) => void; label: string; now: string; share: number; note: string; children?: React.ReactNode }) {
+  return <section className="sheet goal-card"><h2>{title}</h2>
+    <p className="goal-value"><strong>{value}</strong>{unit === '%' ? '%' : ` ${unit}`}</p>
+    <input type="range" aria-label={label} aria-valuetext={`${value}${unit === '%' ? '%' : ` ${unit}`}`} min={min} max={max} step={step} value={value} onChange={event => onChange(Number(event.target.value))}/>
+    <div className="goal-now"><p><strong>{now}</strong>{share >= 1 && <span className="rosette"><i/> Reached</span>}</p><progress max={1} value={Math.max(0, Math.min(1, share))} aria-label={`${title}: how close you are`}/></div>
+    <p className="quiet">{note}</p>{children}
+  </section>;
 }

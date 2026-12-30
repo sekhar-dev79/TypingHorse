@@ -1,71 +1,90 @@
-import { TypingReview } from './TypingReview';
-import { SpeedChart } from './SpeedChart';
-import { Download, RotateCcw } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Repeat, RotateCcw } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import type { EngineState } from '../../core/TypingEngine';
-import { useAccount } from '../../hooks/useAccount';
 import { useSettings } from '../../core/settingsStore';
-import { SessionReport } from './SessionReport';
-import { typingSessionData } from '../../lib/sessionData';
-import { activityRow } from '../../lib/activity';
+import { useAccount } from '../../hooks/useAccount';
+import { adviseRun } from '../../lib/coach';
+import type { DrillFocus } from '../../lib/focus';
+import { gaitFor, gaits, nextGait } from '../../lib/gaits';
+import { bestFor } from '../../lib/records';
+import { Horse, TypingHorseLogo } from '../brand/Horse';
+import { Keyboard, heatFrom } from '../keyboard/Keyboard';
+import { SpeedChart } from './SpeedChart';
+import { TypingReview } from './TypingReview';
+import { useRestartKeys } from './useRestartKeys';
 
-export function ResultScreen({state, modeLabel, onRestart, kind = 'test', configuration, managed = false, sessionId}: {state: EngineState; modeLabel: string; onRestart: () => void; kind?: 'test' | 'practice'; configuration?: Record<string, unknown>; managed?: boolean; sessionId?: string}) {
-  const cardRef = useRef<HTMLDivElement>(null);
-  const {user, progress, saveSession, notice, pending, syncAttempt} = useAccount();
-  const {settings} = useSettings();
-  const id = useRef(sessionId ?? crypto.randomUUID());
-  const saved = useRef(false);
-  const [exporting, setExporting] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    const restartFromKeyboard = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || !['Escape','Tab'].includes(event.key)) return;
-      if (document.querySelector('[role="dialog"], [data-dropdown-open="true"]')) return;
-      if ((event.target as HTMLElement)?.closest('input, textarea, select, a, summary, .app-header')) return;
-      event.preventDefault(); onRestart();
-    };
-    window.addEventListener('keydown', restartFromKeyboard);
-    return () => window.removeEventListener('keydown', restartFromKeyboard);
-  }, [onRestart]);
-  const best = useMemo(() => {
-    const group = activityRow({ id: id.current, kind, mode: modeLabel, occurred_at: '', data: { configuration, settings } }).group;
-    return progress.sessions.reduce<number | null>((best, session) => {
-      if (session.id === id.current || session.kind !== kind || session.data.isFailed === true || ['abandoned', 'stopped'].includes(String(session.data.outcome)) || typeof session.data.wpm !== 'number' || activityRow(session).group !== group) return best;
-      return best === null ? session.data.wpm : Math.max(best, session.data.wpm);
-    }, null);
-  }, [progress.sessions, kind, modeLabel, configuration, settings]);
-  useEffect(() => {
-    if (!managed && user && !saved.current) {
-      saved.current = saveSession({id:id.current, occurred_at:new Date().toISOString(), kind, mode:modeLabel, data:{...typingSessionData(state), settings, configuration}});
-    }
-  }, [user,saveSession,state,modeLabel,kind,settings,configuration,syncAttempt,managed]);
+const showKey = (key: string) => key.length === 1 ? key.toUpperCase() : key;
+
+export function ResultScreen({ state, kind, modeLabel, summary, configuration, sessionId, onRestart, onRepeat, onPractise }: { state: EngineState; kind: 'test' | 'practice'; modeLabel: string; summary: string; configuration: Record<string, unknown>; sessionId?: string; onRestart: () => void; onRepeat: () => void; onPractise: (focus: DrillFocus) => void }) {
+  const card = useRef<HTMLDivElement>(null);
+  const { user, progress, notice, pending } = useAccount();
+  const { settings } = useSettings();
+  const [exporting, setExporting] = useState(false), [error, setError] = useState('');
+  useRestartKeys(onRestart);
+  const best = useMemo(() => bestFor(progress.sessions, kind, modeLabel, configuration, sessionId), [progress.sessions, kind, modeLabel, configuration, sessionId]);
+  const gait = gaitFor(state.wpm), next = nextGait(state.wpm);
+  const advice = useMemo(() => adviseRun(state), [state]);
+  const heat = useMemo(() => heatFrom(state.keyStats), [state.keyStats]);
+  const seconds = Math.max(.1, state.elapsedMs / 1000);
+  const record = best !== null && state.wpm > best;
+  const title = record ? 'New personal best' : best !== null && state.wpm === best ? 'You matched your best' : state.accuracy === 100 ? 'Not one mistake' : state.accuracy >= 97 ? 'Clean run' : 'Run complete';
+
   async function exportImage() {
-    if (!cardRef.current || exporting) return;
+    if (!card.current || exporting) return;
     setExporting(true); setError('');
     try {
       const { toPng } = await import('html-to-image');
-      const url = await toPng(cardRef.current, {pixelRatio:2, backgroundColor:getComputedStyle(document.documentElement).getPropertyValue('--th-background')});
-      const link = document.createElement('a'); link.href=url; link.download=`typinghorse-${Date.now()}.png`; link.click();
-    } catch { setError('Unable to export this result. Please try again.'); }
-    finally {setExporting(false);}
+      const url = await toPng(card.current, { pixelRatio: 2, backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--th-card-bg').trim() });
+      const link = document.createElement('a'); link.href = url; link.download = `typinghorse-${state.wpm}-wpm.png`; link.click();
+    } catch { setError('The picture could not be made. Please try again.'); }
+    finally { setExporting(false); }
   }
-  const seconds = Math.max(.1,state.elapsedMs / 1000);
-  const words = state.words.filter(word => word.completed).length;
-  const errors = state.incorrectChars + state.extraChars + state.missedChars;
-  const newBest = best !== null && state.wpm > best;
-  return <SessionReport reportRef={cardRef} title={newBest ? 'A new personal best.' : state.accuracy === 100 ? 'Perfectly accurate.' : 'Every session is progress.'} subtitle={modeLabel}
-    metrics={[{label:'Typing speed',value:state.wpm,note:'words per minute'},{label:'Accuracy',value:`${state.accuracy}%`,note:'correct keystrokes'},{label:'Consistency',value:`${state.consistency}%`,note:'speed stability'}]}
-    details={[
-      {label:'Duration',value:`${seconds.toFixed(1)} seconds`},{label:'Completed words',value:words},{label:'Raw speed',value:`${state.rawWpm} WPM`},
-      {label:'Correct characters',value:state.correctChars},{label:'Incorrect characters',value:state.incorrectChars},{label:'Extra characters',value:state.extraChars},
-      {label:'Missed characters',value:state.missedChars},{label:'Backspaces',value:state.backspaceCount},{label:'Typed characters',value:state.totalTyped},
-      {label:'Difficulty',value:settings.difficulty},{label:'Previous best',value:best === null ? 'No previous record' : `${best} WPM`},{label:'Speed difference',value:best === null ? '—' : `${state.wpm-best >= 0 ? '+' : ''}${state.wpm-best} WPM`},
-    ]}
-    actions={<><button className="secondary-button" onClick={onRestart}><RotateCcw size={15}/> Try again</button><button className="primary-button" disabled={exporting} onClick={exportImage}><Download size={15}/>{exporting ? 'Exporting…' : 'Save image'}</button>{error && <p role="alert">{error}</p>}</>}>
-      <SpeedChart samples={state.timeline} duration={seconds}/>
-      <div className="result-insights"><div><span>Characters</span><strong>{state.correctChars}<small> correct</small> / {errors}<small> errors & missed</small></strong></div><div><span>Corrections</span><strong>{state.backspaceCount}<small> backspaces</small></strong></div><div><span>Best pace</span><strong>{Math.max(state.wpm,...state.wpmSamples)}<small> WPM</small></strong></div></div>
-      <TypingReview state={state}/>      <div className="report-coaching"><h2>{newBest ? `You improved by ${state.wpm - best!} WPM.` : 'Your next step'}</h2><p>{state.accuracy < 95 ? 'Slow down slightly and aim for 95% accuracy before building speed.' : state.consistency < 70 ? 'Keep your pace steady. A short daily practice can help build a more consistent rhythm.' : 'Try a broader vocabulary or a longer session to build fluency.'}</p><p>{errors} character errors · {notice || (user ? pending ? 'Waiting to sync to your account.' : 'Saved to your account.' : 'Sign in to track your progress.')}</p></div>
-    </SessionReport>;
+
+  return <section className="result" data-session-result aria-labelledby="result-title">
+    <div className="result-card" ref={card}>
+      <div className="result-main">
+        <p className="result-title" id="result-title" role="status">{title}</p>
+        <p className="result-speed"><strong>{state.wpm}</strong> WPM{record && <span className="rosette" title={`Up from ${best} WPM`}><i aria-hidden="true"/>+{state.wpm - best}</span>}</p>
+        <p className="quiet">{summary[0]!.toUpperCase() + summary.slice(1)}{best === null ? '. First result for this setup.' : record ? `. Your best was ${best}.` : `. Your best is ${best}.`}</p>
+      </div>
+      <Horse gait={gait.id} moving className="result-horse"/>
+      <dl className="result-figures">
+        <div><dt>Accuracy</dt><dd>{Math.round(state.accuracy * 10) / 10}%</dd></div>
+        <div><dt>Steadiness</dt><dd>{state.consistency}%</dd></div>
+        <div><dt>Time</dt><dd>{seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.floor(Math.round(seconds) / 60)} min${Math.round(seconds) % 60 ? ` ${Math.round(seconds) % 60} s` : ''}`}</dd></div>
+      </dl>
+      <GaitScale wpm={state.wpm}/>
+      <p className="result-next">{next ? `${gait.label}: ${gait.note.toLowerCase()}. ${next.missing} WPM more and you ${next.gait.label.toLowerCase()}.` : `Gallop: ${gait.note.toLowerCase()}.`}</p>
+      <div className="result-brand"><TypingHorseLogo className="w-6 h-6"/> typinghorse.com</div>
+    </div>
+    <div className="result-actions">
+      <button type="button" className="primary-button" onClick={onRestart}><RotateCcw size={18}/> Next run <kbd>Esc</kbd></button>
+      <button type="button" className="secondary-button" onClick={onRepeat}><Repeat size={18}/> Same text again</button>
+      <button type="button" className="secondary-button" disabled={exporting} onClick={exportImage}><Download size={18}/> {exporting ? 'Making the picture…' : 'Save as picture'}</button>
+      <span className="quiet" role="status">{error || notice || (user ? pending ? 'Saving to your account…' : 'Saved to your account.' : 'Saved in this browser.')}</span>
+    </div>
+
+    <section className="result-coach" aria-labelledby="coach-title"><h2 id="coach-title">What to work on next</h2><div className="coach-cards">{advice.map(item => <article className="sheet coach-card" key={item.title}><h3>{item.title}</h3><p>{item.body}</p>{(item.keys.length > 0 || item.pairs.length > 0) && <button type="button" className="text-button" onClick={() => onPractise({ keys: item.keys.filter(key => /^[a-z]$/i.test(key)).map(key => key.toLowerCase()), pairs: item.pairs })}>Practise {[...item.keys.map(showKey), ...item.pairs].slice(0, 3).join(', ')}</button>}</article>)}</div></section>
+
+    <div className="result-columns">
+      <section className="sheet"><h2>Your speed through the run</h2><SpeedChart samples={state.timeline} duration={seconds}/></section>
+      <section className="sheet"><h2>Where the mistakes were</h2><Keyboard label="Keyboard coloured by mistakes in this run" heat={heat}/><HeatLegend/>
+        {state.confusions.length > 0 && <ul className="mixups" aria-label="Most common mix-ups">{state.confusions.slice(0, 5).map(row => <li key={row.expected + row.typed}><kbd className="key">{row.expected === ' ' ? 'Space' : row.expected}</kbd> typed as <kbd className="key">{row.typed === ' ' ? 'Space' : row.typed}</kbd><span className="quiet"> {row.count}×</span></li>)}</ul>}
+      </section>
+    </div>
+    <TypingReview state={state}/>
+    <details className="sheet result-details"><summary>All the numbers</summary><dl className="measure-list">{([
+      ['Speed counting mistakes', `${state.rawWpm} WPM`], ['Words finished', state.words.filter(word => word.completed).length], ['Correct letters in the text', state.correctChars], ['Wrong presses', state.incorrectChars],
+      ['Extra letters', state.extraChars], ['Letters skipped', state.missedChars], ['Backspaces', state.backspaceCount], ['Keys pressed', state.totalTyped], ['Usual gap between keys', state.typicalGapMs ? `${state.typicalGapMs} ms` : '–'],
+      ['Rules', settings.difficulty === 'normal' ? 'Standard' : settings.difficulty === 'expert' ? 'Stop at a wrong word' : 'Stop at a wrong key'],
+    ] as [string, string | number][]).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details>
+  </section>;
 }
 
+export const HeatLegend = () => <p className="heat-legend"><span><i data-level="0"/> Accurate</span><span><i data-level="2"/> Some mistakes</span><span><i data-level="4"/> Many</span><span>Dashed: not typed enough</span></p>;
 
+/** The four gaits on one line, with this run marked. */
+export function GaitScale({ wpm }: { wpm: number | null }) {
+  const top = 110;
+  return <div className="gait-scale" role="img" aria-label={wpm === null ? 'Walk, trot, canter and gallop' : `${wpm} WPM is a ${gaitFor(wpm).label.toLowerCase()}`}>{gaits.map((gait, index) => <span key={gait.id} data-reached={wpm !== null && wpm >= gait.from} style={{ flexGrow: (gaits[index + 1]?.from ?? top) - gait.from }}><b>{gait.label}</b><small>{gait.from}</small></span>)}{wpm !== null && <i style={{ left: `${Math.min(100, wpm / top * 100)}%` }}/>}</div>;
+}

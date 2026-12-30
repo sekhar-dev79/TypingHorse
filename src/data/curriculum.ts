@@ -67,7 +67,19 @@ export const learningOrder = academyStages.flatMap((_,stage) => [
  ...(stage===15?legacyCurriculum.map((_,i)=>i):[]),
  ...masteryLessons.map((lesson,i)=>({lesson,index:legacyCurriculum.length+academy.length+i})).filter(item=>item.lesson.stage===stage).map(item=>item.index)
 ]);
-export function canOpenLesson(index:number, mastered:readonly number[]) {
- return mastered.includes(index) || learningOrder.find(id=>!mastered.includes(id))===index;
+const firstCore = legacyCurriculum.length, firstExtra = firstCore + academy.length;
+/** The lessons that make up the path. Everything else is optional practice. */
+export const isCore = (index: number) => index >= firstCore && index < firstExtra;
+export const coreLessons = learningOrder.filter(isCore);
+export const stageLessons = (stage: number, core: boolean) => learningOrder.filter(index => curriculum[index]!.stage === stage && isCore(index) === core);
+/** The next lesson on the path. People who placed out of early stages start after them. */
+export const nextLesson = (mastered: readonly number[], placed = 0) => coreLessons.find(index => !mastered.includes(index) && curriculum[index]!.stage >= placed);
+export function canOpenLesson(index: number, mastered: readonly number[], placed = 0) {
+ const lesson = curriculum[index];
+ if (!lesson) return false;
+ if (mastered.includes(index) || lesson.stage < placed || nextLesson(mastered, placed) === index) return true;
+ // Extra practice opens once its stage is finished, and the classic lessons once the alphabet is.
+ const needed = lesson.stage === 15 ? 3 : lesson.stage;
+ return !isCore(index) && coreLessons.every(id => curriculum[id]!.stage !== needed || mastered.includes(id));
 }
 export const legacyStageNames = legacyStages.map(stage=>stage.name);

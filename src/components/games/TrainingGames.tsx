@@ -1,139 +1,88 @@
-import { useGameAttempt } from '../../hooks/useGameAttempt';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, PackageCheck, Sprout } from 'lucide-react';
-import { CaretInput } from '../typing/CaretInput';
-import { GameWord } from './GameWord';
+import { ArrowRight, Check, Package } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { SessionReport } from '../results/SessionReport';
-import { deliveries, deliveryMatches, gardenSequence, nextGardenPair, type Delivery } from './trainingRounds';
+import { CaretInput } from '../typing/CaretInput';
+import { GameArt } from './GameArt';
+import { GameActions, GameCover, Hud, KeyCatcher, PauseCover, RoundMarks, RoundReview, useGame } from './gameKit';
+import { GameWord } from './GameWord';
+import { Plant } from './GameVisuals';
+import { createDeliveries, DELIVERIES, deliveryMatches, gardenSequence, nextGardenPair, type Delivery } from './trainingRounds';
 
-type Phase = 'ready' | 'playing' | 'finished';
 interface RoundRecord { label: string; seconds: number; errors: number; solved: boolean }
+const PLANTS = 8;
 
-function TrainingReport({ name, records, onRestart, unit }: { name: string; records: RoundRecord[]; onRestart: () => void; unit: string }) {
-  const solved = records.filter(record => record.solved).length;
-  const errors = records.reduce((sum, record) => sum + record.errors, 0);
-  const seconds = records.reduce((sum, record) => sum + record.seconds, 0);
-  const longest = Math.max(1, ...records.map(record => record.seconds));
-  return <SessionReport gameData={{ game:name, records, outcome: records.length >= (name === 'Key Garden' ? 8 : 4) ? 'completed' : 'stopped' }} title={solved === records.length && solved > 0 ? 'Practice that carries over.' : 'Every round is a step forward.'} subtitle={name}
-    metrics={[{ label: unit, value: solved, note: `${records.length} rounds attempted` }, { label: 'Clean rounds', value: records.filter(record => record.solved && !record.errors).length }, { label: 'Active time', value: `${seconds.toFixed(1)}s` }]}
-    details={[{ label: 'Game', value: name }, { label: 'Corrections', value: errors, note: name === 'Key Garden' ? 'incorrect key presses' : 'unsuccessful delivery checks' }, { label: 'Average round', value: records.length ? `${(seconds / records.length).toFixed(1)}s` : '—' }]}
+function TrainingReport({ name, title, unit, slip, total, records, onRestart, children }: { name: string; title: string; unit: string; slip: [string, string]; total: number; records: RoundRecord[]; onRestart: () => void; children?: ReactNode }) {
+  const solved = records.filter(row => row.solved).length, clean = records.filter(row => row.solved && !row.errors).length, errors = records.reduce((sum, row) => sum + row.errors, 0), seconds = records.reduce((sum, row) => sum + row.seconds, 0);
+  const score = Math.max(0, records.reduce((sum, row) => sum + (row.solved ? 100 + Math.max(0, 50 - Math.round(row.seconds)) : 0) - row.errors * 10, 0));
+  return <SessionReport title={title} subtitle={name} gameData={{ game: name, records, score, activeSeconds: seconds, outcome: records.length >= total ? 'completed' : 'stopped' }}
+    metrics={[{ label: unit, value: `${solved} of ${total}` }, { label: 'Without a slip', value: clean }, { label: 'Score', value: score }]}
+    details={[{ label: 'Slips', value: errors }, { label: 'Average round', value: records.length ? `${(seconds / records.length).toFixed(1)} s` : '–' }, { label: 'Time', value: `${seconds.toFixed(0)} s` }]}
     actions={<button className="primary-button" onClick={onRestart}>Play again</button>}>
-    <div className="training-review"><h2>Your round, in detail</h2><p>Active seconds per round. Pauses are excluded.</p>{records.map((record, index) => <div key={index}><span>{record.label}</span><i style={{ width: `${Math.max(2, record.seconds / longest * 100)}%` }}/><small>{record.seconds.toFixed(1)}s · {record.errors ? `${record.errors} corrections` : 'clean'}{!record.solved ? ' · unfinished' : ''}</small></div>)}</div>
+    {children}
+    <RoundReview title="Round by round" items={records.map(row => ({ label: row.label, right: row.solved && !row.errors, note: `${row.seconds.toFixed(1)} s${row.errors ? `, ${row.errors} ${row.errors === 1 ? slip[0] : slip[1]}` : ''}${row.solved ? '' : ', not finished'}` }))}/>
   </SessionReport>;
 }
 
-// Accumulate time only while the actual game is active, including across pauses.
-function useRoundClock(active: boolean, round: number, session: number) {
-  const total = useRef(0);
-  const started = useRef<number | null>(null);
-  useEffect(() => { total.current = 0; }, [round, session]);
-  useEffect(() => {
-    if (!active) return;
-    started.current = performance.now();
-    return () => { if (started.current !== null) total.current += performance.now() - started.current; started.current = null; };
-  }, [active, round, session]);
-  return () => (total.current + (started.current === null ? 0 : performance.now() - started.current)) / 1000;
-}
-
-function useGamePause(playing: boolean, pause: () => void) {
-  const pauseRef = useRef(pause); pauseRef.current = pause;
-  useEffect(() => {
-    if (!playing) return;
-    const blur = () => pauseRef.current();
-    const hidden = () => { if (document.hidden) blur(); };
-    const dialog = new MutationObserver(() => { if (document.querySelector('[role="dialog"]')) blur(); });
-    const header = document.querySelector('.app-header');
-    if (header) dialog.observe(header, { childList: true, subtree: true });
-    window.addEventListener('blur', blur); document.addEventListener('visibilitychange', hidden);
-    return () => { dialog.disconnect(); window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', hidden); };
-  }, [playing]);
-}
-
 export function KeyGarden() {
-  const [session, setSession] = useState(0);
-  const [phase, setPhase] = useState<Phase>('ready');
-  const [round, setRound] = useState(0);
-  const [pair, setPair] = useState('th');
-  const [typed, setTyped] = useState('');
-  const [errors, setErrors] = useState(0);
-  const [mistakes, setMistakes] = useState<Record<string, number>>({});
-  const [records, setRecords] = useState<RoundRecord[]>([]);
-  const [paused, setPaused] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [feedback, setFeedback] = useState('');
-  const field = useRef<HTMLInputElement>(null);
-  const sequence = gardenSequence(pair);
-  const complete = typed === sequence;
-  const seconds = useRoundClock(phase === 'playing' && !paused && !complete, round, session);
-  useGameAttempt(phase, paused, 'Key Garden');
-  useGamePause(phase === 'playing', () => setPaused(true));
-  useEffect(() => { if (phase === 'playing' && !paused && !complete) field.current?.focus(); }, [phase, paused, complete, round]);
-  function start() { setSession(value => value + 1); setPhase('playing'); setRound(0); setPair('th'); setTyped(''); setErrors(0); setMistakes({}); setRecords([]); setPaused(false); setFeedback(''); }
+  const game = useGame('Key Garden', {}), [round, setRound] = useState(0), [pair, setPair] = useState('th'), [typed, setTyped] = useState(''), [errors, setErrors] = useState(0);
+  const [mistakes, setMistakes] = useState<Record<string, number>>({}), [records, setRecords] = useState<RoundRecord[]>([]), [focused, setFocused] = useState(false), [feedback, setFeedback] = useState('');
+  const since = useRef(0), sequence = gardenSequence(pair);
+
+  function start() { since.current = 0; setRound(0); setPair('th'); setTyped(''); setErrors(0); setMistakes({}); setRecords([]); setFeedback(''); game.start(); }
+  /** The next plant follows straight away, so the hands never have to stop. */
+  function grow(solved: boolean, slips: number, missed: Record<string, number>) {
+    const now = game.seconds(), rows = [...records, { label: pair, seconds: now - since.current, errors: slips, solved }]; since.current = now; setRecords(rows);
+    if (!solved || rows.length === PLANTS) { game.finish(); return; }
+    const care = slips ? missed : { ...missed, [pair]: Math.max(0, (missed[pair] ?? 0) - 1) }, following = nextGardenPair(rows.length, care, pair);
+    setMistakes(care); setFeedback(missed[following] ? `${following} is back for a little extra care.` : ''); setPair(following); setRound(rows.length); setTyped(''); setErrors(0);
+  }
   function type(key: string) {
-    if (paused || complete || phase !== 'playing') return;
-    if (key === 'Backspace') { setTyped(value => value.slice(0, -1)); return; }
-    if (key.length !== 1) return;
-    if (key === sequence[typed.length]) { setTyped(value => value + key); setFeedback(''); }
-    else { setErrors(value => value + 1); setMistakes(value => ({ ...value, [pair]: (value[pair] ?? 0) + 1 })); setFeedback(`Try ${sequence[typed.length] === ' ' ? 'Space' : `“${sequence[typed.length]}”`}. Stay relaxed.`); }
+    if (!game.active || key.length !== 1) return;
+    if (key.toLowerCase() !== sequence[typed.length]) { setErrors(value => value + 1); setMistakes(value => ({ ...value, [pair]: (value[pair] ?? 0) + 1 })); setFeedback(`Next is ${sequence[typed.length] === ' ' ? 'the space bar' : sequence[typed.length]!.toUpperCase()}.`); return; }
+    const next = typed + sequence[typed.length]; setFeedback('');
+    if (next === sequence) grow(true, errors, mistakes); else setTyped(next);
   }
-  function advance(end = false) {
-    setRecords(values => [...values, { label: pair, seconds: seconds(), errors, solved: complete }]);
-    if (end || round === 7) { setPhase('finished'); return; }
-    const remainingMistakes = complete && !errors ? { ...mistakes, [pair]: Math.max(0, (mistakes[pair] ?? 0) - 1) } : mistakes;
-    setMistakes(remainingMistakes);
-    setPair(nextGardenPair(round + 1, remainingMistakes, pair)); setRound(value => value + 1); setTyped(''); setErrors(0); setFeedback('');
-  }
-  if (phase === 'finished') return <TrainingReport name="Key Garden" records={records} onRestart={start} unit="Plants grown"/>;
-  return <section className="challenge-panel garden-game">
-    <div className="garden-bed" aria-label={`${round} plants grown`}>{Array.from({ length: 8 }, (_, index) => <div key={index} className={index < round ? 'grown' : index === round && phase === 'playing' ? 'growing' : ''} style={{ '--growth': index < round ? 1 : index === round ? typed.length / sequence.length : 0 } as React.CSSProperties}><Sprout/><span>{index + 1}</span></div>)}</div>
-    {phase === 'ready' ? <div className="challenge-stage"><span className="eyebrow">TRAIN YOUR LETTER TRANSITIONS</span><h2>Grow a steadier pair of hands.</h2><p>Type short letter pairs in both directions, including the spaces. Each completed pattern grows a plant. Difficult pairs return for extra practice.</p><button className="primary-button" onClick={start}>Plant your first seed</button></div> : <>
-      <div className="challenge-hud"><span><strong>{round + 1}/8</strong>garden bed</span><span><strong>{pair}</strong>focus pair</span><span><strong>{errors}</strong>corrections</span></div>
-      <div className="challenge-stage"><span className="eyebrow">{paused ? 'PAUSED' : complete ? 'A NEW PLANT HAS GROWN' : 'TYPE EACH PAIR · SPACE BETWEEN PAIRS'}</span><div className="garden-pattern">{paused ? <Sprout size={40}/> : <GameWord word={sequence} typed={typed} active={focused && !complete}/>}</div>
-        {!complete && <input ref={field} className="garden-key-input" aria-label="Garden typing input" value="" disabled={paused} placeholder="Type the pattern above…" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onKeyDown={event => { if (event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return; if (event.key.length === 1 || event.key === 'Backspace') { event.preventDefault(); type(event.key); } }} onChange={event => { if (event.target.value.length === 1) type(event.target.value); }}/>}<p role="status">{feedback || (complete ? 'Let that movement settle, then grow the next one.' : 'Wrong keys stay here so you can correct the movement.')}</p>
-        {complete && !paused && <button autoFocus className="primary-button" onClick={() => advance()}>{round === 7 ? 'View garden results' : 'Grow next plant'} <ArrowRight size={15}/></button>}
-      </div><div className="button-row"><button className="secondary-button" onClick={() => setPaused(value => !value)}>{paused ? 'Resume' : 'Pause'}</button><button className="text-button" onClick={() => advance(true)}>End round</button></div>
-    </>}
+  if (game.phase === 'finished') return <TrainingReport name="Key Garden" title={records.length === PLANTS ? 'Your garden is in bloom' : 'Garden closed'} unit="Plants grown" slip={['slip', 'slips']} total={PLANTS} records={records} onRestart={start}/>;
+  return <section className="game">
+    {game.phase === 'playing' && <Hud items={[{ label: 'Plant', value: `${round + 1} of ${PLANTS}` }, { label: 'Letters', value: pair }, { label: 'Slips here', value: errors }]}/>}
+    <div className="game-stage garden-stage">
+      {game.phase === 'ready' ? <GameCover title="Letters that belong together" action="Plant the first seed" onAction={start}>English repeats a few letter groups all the time. Type each one both ways and a plant grows. The ones you trip over come back.</GameCover>
+        : game.paused ? <PauseCover onResume={game.resume}/>
+        : <><div className="garden-word"><GameWord word={sequence} typed={typed} active={focused}/></div><p className="stage-cue" role="status">{feedback || 'Type the groups, with a space between them.'}</p><KeyCatcher enabled={game.active} onKey={type} label={`Type ${sequence}`} onFocusChange={setFocused}/></>}
+      <div className="garden-bed" role="img" aria-label={game.phase === 'ready' ? 'A garden bed' : `${records.length} of ${PLANTS} plants grown`}>{Array.from({ length: PLANTS }, (_, index) => <div key={index} style={{ '--growth': game.phase === 'ready' ? [.95, .6, .8, .4, 1, .55, .75, .35][index] : index < records.length ? 1 : index === round && game.phase === 'playing' ? .12 + typed.length / sequence.length * .7 : 0 } as CSSProperties}><Plant kind={index % 3} bloom={index < records.length || (game.phase === 'ready' && index % 2 === 0)}/><kbd>{records[index]?.label ?? (index === round && game.phase === 'playing' ? pair : '')}</kbd></div>)}</div>
+    </div>
+    {game.phase === 'playing' && <GameActions paused={game.paused} onPause={game.togglePause} onEnd={() => { if (typed || errors) grow(false, errors, mistakes); else game.finish(); }}/>}
   </section>;
 }
 
-const fields: { key: keyof Delivery; label: string }[] = [{ key: 'recipient', label: 'Recipient' }, { key: 'route', label: 'Route' }, { key: 'reference', label: 'Parcel ID' }];
-const emptyDelivery = (): Delivery => ({ recipient: '', route: '', reference: '' });
+const fields: { key: keyof Delivery; label: string }[] = [{ key: 'recipient', label: 'Name' }, { key: 'route', label: 'Route' }, { key: 'reference', label: 'Parcel number' }];
+const blank = (): Delivery => ({ recipient: '', route: '', reference: '' });
 export function DispatchDesk() {
-  const [session, setSession] = useState(0);
-  const [phase, setPhase] = useState<Phase>('ready');
-  const [round, setRound] = useState(0);
-  const [values, setValues] = useState<Delivery>(emptyDelivery);
-  const [errors, setErrors] = useState(0);
-  const [resolved, setResolved] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const [feedback, setFeedback] = useState('');
-  const [records, setRecords] = useState<RoundRecord[]>([]);
-  const inputs = useRef<(HTMLInputElement | null)[]>([]);
-  const expected = deliveries[round]!;
-  const seconds = useRoundClock(phase === 'playing' && !paused && !resolved, round, session);
-  useGameAttempt(phase, paused, 'Dispatch Desk');
-  useGamePause(phase === 'playing', () => setPaused(true));
-  useEffect(() => { if (phase === 'playing' && !paused && !resolved) inputs.current.find((input, index) => input && input.value !== expected[fields[index]!.key])?.focus(); }, [phase, round, paused, resolved, expected]);
-  function start() { setSession(value => value + 1); setPhase('playing'); setRound(0); setValues(emptyDelivery()); setErrors(0); setResolved(false); setPaused(false); setFeedback(''); setRecords([]); }
-  function check() {
-    if (paused || resolved) return;
-    if (deliveryMatches(values, expected)) { setResolved(true); setFeedback('Delivery verified. Ready to dispatch.'); }
-    else { setErrors(value => value + 1); const index = fields.findIndex(({ key }) => values[key] !== expected[key]); setFeedback(`Check ${fields[index]!.label.toLowerCase()}. Match capitals, spaces, and separators exactly.`); inputs.current[index]?.focus(); }
+  const game = useGame('Dispatch Desk', {}), [parcels, setParcels] = useState<Delivery[]>([]), [records, setRecords] = useState<RoundRecord[]>([]), [values, setValues] = useState<Delivery>(blank), [errors, setErrors] = useState(0), [feedback, setFeedback] = useState('');
+  const inputs = useRef<(HTMLInputElement | null)[]>([]), since = useRef(0), round = records.length, parcel = parcels[round];
+
+  function start() { since.current = 0; setParcels(createDeliveries()); setRecords([]); setValues(blank()); setErrors(0); setFeedback(''); game.start(); }
+  useEffect(() => { if (game.active && parcel) inputs.current.find((input, index) => input && input.value !== parcel[fields[index]!.key])?.focus({ preventScroll: true }); }, [game.active, round]);
+  function record(solved: boolean) { const now = game.seconds(), rows = [...records, { label: parcel!.reference, seconds: now - since.current, errors, solved }]; since.current = now; setRecords(rows); setValues(blank()); setErrors(0); return rows; }
+  function send() {
+    if (!parcel || !game.active) return;
+    if (!deliveryMatches(values, parcel)) {
+      const index = fields.findIndex(({ key }) => values[key] !== parcel[key]); setErrors(value => value + 1);
+      setFeedback(`Check the ${fields[index]!.label.toLowerCase()}. Capitals, spaces and dashes count.`); inputs.current[index]?.focus(); return;
+    }
+    const rows = record(true); setFeedback(rows.length < DELIVERIES ? 'Sent. Here is the next one.' : '');
+    if (rows.length === DELIVERIES) game.finish();
   }
-  function advance(end = false) {
-    setRecords(items => [...items, { label: expected.reference, seconds: seconds(), errors, solved: resolved }]);
-    if (end || round === deliveries.length - 1) { setPhase('finished'); return; }
-    setRound(value => value + 1); setValues(emptyDelivery()); setErrors(0); setResolved(false); setFeedback('');
-  }
-  if (phase === 'finished') return <TrainingReport name="Dispatch Desk" records={records} onRestart={start} unit="Deliveries sent"/>;
-  return <section className="challenge-panel dispatch-game">
-    <div className="dispatch-route" aria-label={`${round} deliveries completed`}>{deliveries.map((delivery, index) => <span key={delivery.reference} className={index <= round && phase !== 'ready' ? 'current' : ''}>{index < round ? <Check size={16}/> : <PackageCheck size={18}/>}<small>{index + 1}</small></span>)}</div>
-    {phase === 'ready' ? <div className="challenge-stage"><span className="eyebrow">REAL-WORLD KEYBOARD FLUENCY</span><h2>Keep the deliveries moving.</h2><p>Copy each delivery label into three fields. Use Tab or Enter to move between fields. Train names, capitals, numbers, and separators with no time pressure.</p><button className="primary-button" onClick={start}>Open dispatch desk</button></div> : <>
-      <div className="dispatch-heading"><span className="eyebrow">DELIVERY {round + 1} OF {deliveries.length}</span><span>{resolved ? 'Verified' : paused ? 'Paused' : 'Awaiting verification'}</span></div>
-      <div className={`dispatch-workspace ${resolved ? 'sent' : ''}`}><div className="dispatch-label"><PackageCheck size={25}/><small>REFERENCE LABEL · SAMPLE DATA</small>{fields.map(({ key, label }) => <div key={key}><small>{label}</small><strong>{paused ? '—' : expected[key]}</strong></div>)}<div className="parcel-barcode" aria-hidden="true"/></div>
-        <div className="challenge-stage dispatch-fields">{fields.map(({ key, label }, index) => <label key={key}><span>{label}{values[key] === expected[key] && <Check size={14}/>}</span><CaretInput ref={input => { inputs.current[index] = input; }} aria-label={`Delivery ${label.toLowerCase()}`} value={values[key]} onChange={event => setValues(value => ({ ...value, [key]: event.target.value }))} disabled={paused || resolved} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={64} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (index < 2) inputs.current[index + 1]?.focus(); else check(); } }}/></label>)}</div>
-      </div><p role="status" className="dispatch-feedback">{feedback || 'Tab / Enter moves between fields. Check every detail before dispatching.'}</p>
-      <div className="button-row">{!paused && (resolved ? <button autoFocus className="primary-button" onClick={() => advance()}>{round === 3 ? 'View results' : 'Dispatch & next'} <ArrowRight size={15}/></button> : <button className="primary-button" onClick={check}>Verify delivery</button>)}<button className="secondary-button" onClick={() => setPaused(value => !value)}>{paused ? 'Resume' : 'Pause'}</button><button className="text-button" onClick={() => advance(true)}>End round</button></div>
-    </>}
+  if (game.phase === 'finished') return <TrainingReport name="Dispatch Desk" title={records.length === DELIVERIES && records.every(row => row.solved) ? 'All parcels on their way' : 'Desk closed'} unit="Parcels sent" slip={['wrong label', 'wrong labels']} total={DELIVERIES} records={records} onRestart={start}/>;
+  return <section className="game">
+    {game.phase === 'playing' && <><Hud items={[{ label: 'Parcel', value: `${Math.min(DELIVERIES, round + 1)} of ${DELIVERIES}` }, { label: 'Wrong labels', value: errors }]}/><RoundMarks total={DELIVERIES} results={records.map(row => row.solved)} label={`${round} of ${DELIVERIES} parcels sent`}/></>}
+    <div className="game-stage dispatch-stage">
+      {game.phase === 'ready' ? <GameCover art={<GameArt id="dispatch"/>} title="Copy the label, send the parcel" action="Open the desk" onAction={start}>Names, routes and numbers, as you meet them in a real form. Enter or Tab takes you to the next box, so the mouse can rest.</GameCover>
+        : game.paused || !parcel ? <PauseCover onResume={game.resume}/>
+        : <><div className="parcel" key={parcel.reference}><Package size={26} aria-hidden="true"/><dl>{fields.map(({ key, label }) => <div key={key}><dt>{label}</dt><dd>{parcel[key]}</dd></div>)}</dl><i aria-hidden="true"/></div>
+          <form className="dispatch-form" onSubmit={event => { event.preventDefault(); send(); }}>{fields.map(({ key, label }, index) => <label key={key}><span>{label}{values[key] === parcel[key] && <Check size={18} aria-label="matches"/>}</span><CaretInput ref={input => { inputs.current[index] = input; }} aria-label={label} value={values[key]} onChange={event => setValues(value => ({ ...value, [key]: event.target.value }))} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={64} onKeyDown={event => { if (event.key === 'Enter' && index < 2) { event.preventDefault(); inputs.current[index + 1]?.focus(); } }}/></label>)}
+            <p role="status" className={errors ? 'form-error' : 'quiet'}>{feedback || 'Everything has to match exactly.'}</p><button className="primary-button">Send it <ArrowRight size={18}/></button></form></>}
+    </div>
+    {game.phase === 'playing' && <GameActions paused={game.paused} onPause={game.togglePause} onEnd={() => { if (values.recipient || errors) record(false); game.finish(); }} end="Close the desk"/>}
   </section>;
 }

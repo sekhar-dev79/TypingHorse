@@ -93,3 +93,46 @@ export function csvCell(value: unknown) {
   const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;
 }
+
+/** Time in words short enough for a figure: 45 s, 12 min, 3 h 5 min. */
+export function timeLabel(seconds: number | null): string {
+  if (seconds === null) return '–';
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+}
+export function dayLabel(value: number, now = new Date()): string {
+  const yesterday = new Date(now); yesterday.setDate(yesterday.getDate() - 1);
+  if (localDay(value) === localDay(now)) return 'Today';
+  if (localDay(value) === localDay(yesterday)) return 'Yesterday';
+  const date = new Date(value);
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+}
+/** What someone did, in the words the rest of the app uses. */
+export function runTitle(row: ActivityRow): string {
+  const { session } = row;
+  if (session.kind === 'test') return 'Speed test';
+  if (session.kind === 'practice') return 'Practice';
+  if (session.kind === 'game') return text(session.data.game) || session.mode;
+  return text(session.data.lessonTitle) || session.mode.replace(/^Lesson · /, '');
+}
+export function runDetail(row: ActivityRow): string {
+  const { session } = row;
+  if (session.kind === 'game') return session.mode.replace(runTitle(row), '').replace(/^[\s·:-]+/, '');
+  if (session.kind === 'lesson') return session.data.review === true ? 'Review' : 'Lesson';
+  const length = row.format.replace(/^(\d+)s$/, (_, seconds: string) => Number(seconds) % 60 ? `${seconds} seconds` : seconds === '60' ? '1 minute' : `${Number(seconds) / 60} minutes`);
+  // Drills carry their own word choice, so the vocabulary says nothing about them.
+  const kind = row.textType === 'words' ? row.vocabulary : row.textType && row.textType[0]!.toUpperCase() + row.textType.slice(1);
+  const rules = ({ expert: 'stops at a wrong word', master: 'stops at a wrong key' } as Record<string, string>)[row.difficulty] ?? '';
+  return [kind, length, rules].filter(Boolean).join(', ');
+}
+export const outcomeLabels: Record<string, string> = { Mastered: 'Passed', Retry: 'Not passed yet', Failed: 'Failed', Stopped: 'Stopped', Abandoned: 'Left early' };
+/** Mean of each value and the ones just before it, to show the direction under the noise. */
+export const trailingMean = (values: number[], size = 5) => values.map((_, index) => { const part = values.slice(Math.max(0, index - size + 1), index + 1); return part.reduce((sum, value) => sum + value, 0) / part.length; });
+/** Round axis steps that cover the values. */
+export function axisTicks(low: number, high: number, count = 4): number[] {
+  const span = Math.max(high - low, 1), rough = span / count, power = 10 ** Math.floor(Math.log10(rough));
+  const step = Math.max(1, [1, 2, 5, 10].map(value => value * power).find(value => value >= rough) ?? power * 10);
+  const from = Math.max(0, Math.floor(low / step) * step), to = Math.max(from + step, Math.ceil(high / step) * step);
+  return Array.from({ length: Math.round((to - from) / step) + 1 }, (_, index) => from + index * step);
+}

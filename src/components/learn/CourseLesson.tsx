@@ -1,53 +1,158 @@
-import '../account/activity.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { TypingEngine } from '../../core/TypingEngine';
+import { ArrowLeft, ArrowRight, Check, RotateCcw } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { LearningLesson } from '../../data/curriculum';
+import { accuracyFor, lessonSteps, newKey, type LessonStep } from '../../data/course';
+import { passages } from '../../data/passages';
 import { useSettings } from '../../core/settingsStore';
+import type { EngineConfig } from '../../core/TypingEngine';
 import { useAccount } from '../../hooks/useAccount';
 import { useAttemptRecorder } from '../../hooks/useAttemptRecorder';
+import { useTypingRun } from '../../hooks/useTypingRun';
+import { explainMistake, type MistakeHelp } from '../../lib/coach';
+import { gaitFor } from '../../lib/gaits';
+import { describeKey, keyLabel } from '../../utils/fingerGuide';
+import { GaitTrack, Horse } from '../brand/Horse';
+import { Hands, KeyGuide } from '../keyboard/Keyboard';
 import { TypingDisplay } from '../typing/TypingDisplay';
-import { VisualKeyboard, fingerFor } from './VisualKeyboard';
-import type { LearningLesson } from '../../data/curriculum';
-import type { LearningGoals } from '../../lib/learningGoals';
-import { SpeedChart } from '../results/SpeedChart';
-import { Check, Circle } from 'lucide-react';
+import { PressTask } from './PressTask';
 
-export function CourseLesson({lesson,index,goals,onBack,onNext,preview=false}: {lesson:LearningLesson;index:number;goals:LearningGoals;onBack:()=>void;onNext:()=>void;preview?:boolean}) {
- const {progress,user,saveSession,notice}=useAccount();
- const [phase,setPhase]=useState(-1),[round,setRound]=useState(0),[answer,setAnswer]=useState(''),[placed,setPlaced]=useState(false),[saved,setSaved]=useState(progress.lessons.includes(index));
- const resumePhase = Math.min(2, Math.max(-1,...progress.sessions.filter(s=>s.kind==='lesson'&&s.data.lessonIndex===index&&s.data.practicePassed===true&&typeof s.data.phase==='number').map(s=>Number(s.data.phase)))+1);
- const [demo,setDemo]=useState(-1);
- const id=useRef(crypto.randomUUID());
- const started=useRef(Date.now());
- useEffect(()=>{if(demo<0)return;const t=setTimeout(()=>setDemo(n=>n>=3?-1:n+1),1000);return()=>clearTimeout(t)},[demo]);
- const count=progress.sessions.filter(s=>s.kind==='lesson'&&s.data.lessonIndex===index&&s.data.assessmentPassed===true&&s.data.outcome==='completed').length;
- const title=['Guided repetition','Combine & recall','Independent assessment'][phase];
- const first=lesson.keys.length===1?lesson.keys:lesson.text[0]??'f';
- if(phase>=0)return <Exercise key={`${phase}-${round}`} lesson={lesson} index={index} goals={goals} phase={phase} round={round} prior={count} preview={preview} onBack={()=>setPhase(-1)} onRetry={()=>setRound(r=>r+1)} onContinue={()=>{if(phase<2){setPhase(p=>p+1);setRound(0)}else onNext()}} title={title!}/>;
- const correct=answer===lesson.answers?.[0];
- async function completeOrientation(){if(!correct||!placed||saved)return;if(preview){setSaved(true);return;}if(!user)return;setSaved(saveSession({id:id.current,kind:'lesson',mode:`Orientation · ${lesson.title}`,occurred_at:new Date().toISOString(),data:{lessonIndex:index,lessonTitle:lesson.title,passed:true,outcome:'completed',curriculumVersion:2,phase:'orientation',instructionSeconds:(Date.now()-started.current)/1000,elapsedMs:0}}));}
- return <section className="lesson-studio"><button className="text-button" onClick={onBack}>← Learning path</button>{preview&&<p className="info-banner" role="status">Free lesson preview · Your practice here is not saved. Sign in to keep progress and continue the full course.</p>}<h1>{lesson.title}</h1><div className="lesson-stepper" aria-label="Lesson steps"><span aria-current="step">1 <small>Learn</small></span><i/><span>2 <small>Try</small></span><i/><span>3 <small>Master</small></span></div><section className="activity-card"><h2>Try this</h2><div className="lesson-tip-list">{lesson.tip.split(/(?<=[.!?])\s+/).filter(Boolean).slice(0,3).map((step,i)=><div key={i}><span>{i+1}</span><p>{step}</p></div>)}</div>
- {lesson.question ? <><VisualKeyboard expected={lesson.title==='Explore the keyboard'?' ':lesson.title==='Find home position'?'j':lesson.title==='Reach, press, return'?'r':'f'} active={true} interactive/><h3>{lesson.question}</h3><div className="button-row">{[...lesson.answers!.slice(1),lesson.answers![0]!].map(value=><button key={value} className="secondary-button" aria-pressed={answer===value} onClick={()=>setAnswer(value)}>{value}</button>)}</div>{answer&&<p role="status" className="learning-note">{correct?'Correct! Now try the small activity.':'Not quite. Look at the keyboard and try again.'}</p>}<button className="lesson-confirm" type="button" aria-pressed={placed} onClick={()=>setPlaced(value=>!value)}><span>{placed?<Check size={15}/>:<Circle size={15}/>}</span><span>{placed?'Done — I tried it':'I tried the activity'}</span></button><div className="button-row"><button className="primary-button" disabled={!correct||!placed||saved} onClick={completeOrientation}>{saved?(preview?'Preview step complete':'Understanding recorded'):'Continue'}</button>{saved&&<button className="secondary-button" onClick={onNext}>{preview?'Finish preview':'Next lesson →'}</button>}</div>{notice&&!preview&&<p role="status">{notice}</p>}</> : <><h3>Your finger coach · US QWERTY</h3><button className="text-button" onClick={()=>setDemo(0)}>Show me the movement</button><p role="status" className="learning-note">{demo<0?'Start with the highlighted key.':[`Rest at ${lesson.home?.toUpperCase()??'home position'}.`,`Move ${fingerFor(first).toLowerCase()} to ${first.toUpperCase()}.`,'Press lightly.', 'Return toward home and relax.'][demo]}</p><VisualKeyboard key={demo} expected={demo===0||demo===3?lesson.home??first:first} active={true} interactive/><p className="learning-note">Use the on-screen keyboard as a guide. Practice slowly first. Two successful tries without hints complete mastery.</p><button className="primary-button" onClick={()=>setPhase(resumePhase)}>{resumePhase ? 'Continue practice →' : 'Start practice →'}</button></>}
- </section></section>;
+/** What to press in each of the opening lessons, by title. */
+const openingTasks: Record<string, string[]> = {
+  'Meet your fingers': ['f', 'j', 'f', 'j'], 'Explore the keyboard': [' ', 'Backspace', 'Enter'], 'Find home position': ['a', 's', 'd', 'f', 'j', 'k', 'l', ';'],
+  'Reach, press, return': ['f', 'r', 'f', 'r', 'f'], 'Build the no-look habit': ['f', 'j', 'j', 'f'], 'A comfortable start': [' '],
+};
+
+interface Props {
+  lesson: LearningLesson; index: number; goalAccuracy: number;
+  /** A spaced check of something learned earlier: from memory only. */
+  review?: boolean;
+  /** Passing this lets someone start at a later stage. */
+  placement?: number;
+  next?: { title: string } | null;
+  onBack: () => void; onNext: () => void;
 }
-function Exercise({lesson,index,goals,phase,round,prior,preview=false,onBack,onRetry,onContinue,title}:{lesson:LearningLesson;index:number;goals:LearningGoals;phase:number;round:number;prior:number;preview?:boolean;onBack:()=>void;onRetry:()=>void;onContinue:()=>void;title:string}){
- const {settings}=useSettings();const {notice,pending}=useAccount();
- const [baseline]=useState(prior);
- const [hints,setHints]=useState(phase===0),[assisted,setAssisted]=useState(phase===0);
- const duration=phase===2?lesson.duration??0:0;
- const text=useMemo(()=>{const base=lesson.practice?.[Math.min(phase,lesson.practice.length-1)]??lesson.text;const words=base.split(' ');if(round===0)return base;const cut=round%words.length;return [...words.slice(cut),...words.slice(0,cut)].join(' ')},[lesson,phase,round]);
- const engine=useMemo(()=>{const e=new TypingEngine(duration,text.split(' ').length);e.loadText(text);if(duration)e.setTextSource(()=>text);return e},[duration,text]);
- const [state,setState]=useState(()=>engine.getState());
- useEffect(()=>engine.subscribe(setState),[engine]);
- useEffect(()=>{if(!state.isStarted||state.isFinished)return;const t=setInterval(()=>engine.tick(),200);return()=>clearInterval(t)},[engine,state.isStarted,state.isFinished]);
- const accuracy=lesson.stage<5?95:lesson.stage===5?96:lesson.stage<8?97:Math.max(98,goals.accuracy);
- const speed=phase===2&&lesson.stage>=9&&lesson.stage<15?lesson.speed:0;
- const qualified=state.isFinished&&!state.isFailed&&state.accuracy>=accuracy&&state.wpm>=speed&&state.missedChars===0;
- const assessmentPassed=phase===2&&qualified&&!assisted;
- const passed=assessmentPassed&&(baseline>=1||preview);
- useAttemptRecorder(state,'lesson',`${lesson.title} · ${title}${duration?` · ${duration}s`:''}`,{lessonIndex:index>=0?index:undefined,lessonTitle:lesson.title,phase,curriculumVersion:2,practicePassed:qualified,assessmentPassed,passed,targets:{accuracy,wpm:speed},configuration:{...engine.getConfig(),textType:'guided lesson',testMode:duration?'time':'words',duration:duration||null,wordCount:duration?null:text.split(' ').length,assisted}});
- const word=state.words[state.currentWordIndex];const expected=word?.chars[state.currentCharIndex]?.char??' ';
- const errors=state.keyStats.filter(k=>k.errors>0).sort((a,b)=>b.errors-a.errors).slice(0,3);
- return <section className="lesson-studio"><header className="studio-header"><button className="text-button" onClick={onBack}>← Explanation & finger coach</button><span>{title}</span><button className="text-button" disabled={state.isFinished} onClick={()=>{setHints(!hints);if(!hints)setAssisted(true)}}>{hints?'Hide':'Show'} guidance</button></header><h2>{lesson.title}</h2><div className="lesson-targets"><span>Accuracy: {accuracy}%</span><span>{speed?`${speed} WPM benchmark`:'No speed requirement'}</span><span>{duration?`${duration}s`:'Untimed'}</span><span>Independent passes: {Math.min(2,baseline+(assessmentPassed?1:0))}/2</span></div>
- {state.isFinished?<div className="lesson-finish"><h2>{preview&&passed?'Preview complete.':passed?'Skill mastered.':assessmentPassed?'One successful assessment.':qualified?'Practice complete.':'Practise a little more.'}</h2><p>{state.wpm} WPM · {state.accuracy}% accuracy · {state.missedChars} skipped letters</p><p>{preview&&passed?'You completed the beginner preview. Sign in to save learning history and unlock the next lesson.':assisted&&phase===2?'Guidance was used. Repeat independently for mastery.':qualified?phase<2?'Ready to reduce the guidance.':passed?'Carry this skill into the next lesson.':'Repeat successfully once more to confirm this skill.':'Slow down. Correct mistakes and finish every character before increasing speed.'}</p>{errors.length>0&&<p>Focus next: {errors.map(k=>`${k.key.toUpperCase()} (${k.errors} errors, ${fingerFor(k.key)})`).join(' · ')}</p>}<div className="button-row"><button className="secondary-button" onClick={onRetry}>{assessmentPassed&&!passed?'Confirm with another assessment':preview?'Try again':'Retry this exercise'}</button>{qualified&&(phase<2||passed)&&<button className="primary-button" onClick={onContinue}>{preview&&passed?'Back to learning path':phase<2?'Next practice step':'Continue learning'} →</button>}<button className="text-button" onClick={onBack}>Review movement</button></div>{!preview&&<p role="status">{notice||(pending?'Waiting to sync.':'Attempt recorded.')}</p>}<SpeedChart samples={state.timeline} duration={state.elapsedMs/1000}/></div>:<><TypingDisplay state={state} processKey={event=>engine.processKey(event)} onQuickRestart={onRetry} settings={{...settings,blindMode:false,flipTestColors:false}}/><div className="lesson-live"><span>{state.isStarted?`${state.wpm} WPM · ${state.accuracy}%`:'Begin slowly. There is no need to race.'}</span><button className="text-button" onClick={onRetry}>Restart</button></div>{hints&&<VisualKeyboard expected={expected} active={true}/>}</>}
- <p className="learning-note">Corrected mistakes remain in accuracy. Skipped letters prevent mastery. Guidance helps practice; independent assessments keep it hidden. A short burst never establishes sustained-speed ability.</p></section>;
+
+export function CourseLesson(props: Props) {
+  return props.lesson.question ? <OpeningLesson {...props}/> : <TypedLesson {...props}/>;
+}
+
+function LessonShell({ title, note, steps, step, onBack, children }: { title: string; note?: string; steps: string[]; step: number; onBack: () => void; children: ReactNode }) {
+  return <section className="lesson"><header className="lesson-head"><button type="button" className="text-button" onClick={onBack}><ArrowLeft size={18}/> All lessons</button><h1>{title}</h1>{note && <p>{note}</p>}
+    {steps.length > 1 && <ol className="lesson-steps">{steps.map((label, index) => <li key={label} data-state={index < step ? 'done' : index === step ? 'now' : 'later'} aria-current={index === step ? 'step' : undefined}><span>{index < step ? <Check size={16}/> : index + 1}</span>{label}</li>)}</ol>}
+  </header>{children}</section>;
+}
+
+/** Takes the focus a moment after it appears, so a key still in flight does not press it. */
+function NextButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => { const timer = setTimeout(() => button.current?.focus({ preventScroll: true }), 550); return () => clearTimeout(timer); }, []);
+  return <button type="button" ref={button} className="primary-button button-large" onClick={onClick}>{children}</button>;
+}
+
+function OpeningLesson({ lesson, index, next, onBack, onNext }: Props) {
+  const { saveSession } = useAccount();
+  const [pressed, setPressed] = useState(false), [answer, setAnswer] = useState('');
+  const started = useRef(Date.now()), saved = useRef(false);
+  const [right] = lesson.answers!, correct = answer === right;
+  // The right answer is always listed first in the data, so turn the list by a fixed amount per lesson.
+  const choices = lesson.answers!.map((_, position) => lesson.answers![(position + 1 + index % 2) % 3]!);
+  const finish = useCallback(() => setPressed(true), []);
+  useEffect(() => {
+    if (!pressed || !correct || saved.current) return;
+    saved.current = saveSession({ id: crypto.randomUUID(), kind: 'lesson', mode: `Lesson · ${lesson.title}`, occurred_at: new Date().toISOString(), data: { lessonIndex: index, lessonTitle: lesson.title, passed: true, outcome: 'completed', curriculumVersion: 3, phase: 'orientation', instructionSeconds: Math.min(600, (Date.now() - started.current) / 1000), elapsedMs: 0 } });
+  }, [pressed, correct, saveSession, lesson.title, index]);
+  return <LessonShell title={lesson.title} note={lesson.tip} steps={['Try it', 'One question']} step={pressed ? 1 : 0} onBack={onBack}>
+    <div className="run-sheet lesson-sheet">{!pressed ? <PressTask keys={openingTasks[lesson.title] ?? ['f', 'j']} onDone={finish}/> : <div className="lesson-question">
+      <h2>{lesson.question}</h2>
+      <div className="answer-keys" role="group" aria-label="Answers">{choices.map(choice => <button type="button" key={choice} data-result={answer === choice ? correct ? 'right' : 'wrong' : undefined} disabled={correct} onClick={() => setAnswer(choice)}>{choice}</button>)}</div>
+      <p role="status">{!answer ? '' : correct ? 'Yes, exactly.' : 'Not that one. Have another look.'}</p>
+      {correct && <NextButton onClick={onNext}>{next ? `Next: ${next.title}` : 'Back to the lessons'} <ArrowRight size={20}/></NextButton>}
+    </div>}</div>
+  </LessonShell>;
+}
+
+function TypedLesson(props: Props) {
+  const { lesson, review, placement, onBack } = props;
+  const all = useMemo(() => lessonSteps(lesson), [lesson]);
+  const steps = review || placement ? all.slice(-1) : all;
+  const [step, setStep] = useState(0), [attempt, setAttempt] = useState(0);
+  const current = steps[step]!, key = newKey(lesson);
+  const advance = useCallback(() => { setStep(value => value + 1); setAttempt(0); }, []);
+  const again = useCallback(() => setAttempt(value => value + 1), []);
+  const note = placement ? 'Pass this and you can skip ahead. If not, nothing is lost.' : review ? 'A quick look back, from memory.' : current.id === 'meet' ? describeKey(key!) : lesson.tip;
+  return <LessonShell title={lesson.title} note={note} steps={steps.map(row => row.label)} step={step} onBack={onBack}>
+    {current.id === 'meet'
+      ? <div className="run-sheet lesson-sheet"><PressTask keys={key === ' ' ? [' ', 'f', ' ', 'j', ' '] : lesson.home && lesson.home !== key ? [key!, lesson.home, key!, lesson.home, key!] : [key!, key!, key!]} onDone={advance}/></div>
+      : <LessonRun key={`${step}-${attempt}`} {...props} current={current} attempt={attempt} last={step === steps.length - 1} onAgain={again} onAdvance={advance}/>}
+  </LessonShell>;
+}
+
+function LessonRun({ lesson, index, goalAccuracy, review = false, placement, next, onNext, onBack, current, attempt, last, onAgain, onAdvance }: Props & { current: LessonStep; attempt: number; last: boolean; onAgain: () => void; onAdvance: () => void }) {
+  const { settings } = useSettings();
+  const { user, notice } = useAccount();
+  const [mistake, setMistake] = useState<MistakeHelp | null>(null), [showGuide, setShowGuide] = useState(current.guided);
+  const timed = current.duration > 0, beginner = lesson.stage < 4;
+  // A new key must be right before the next one, so nobody practises the mistake.
+  const config = useMemo<Partial<EngineConfig>>(() => ({ difficulty: 'normal', stopOnError: beginner ? 'letter' : 'off', confidenceMode: 'off', freedomMode: false, quickEnd: true, blindMode: false, minSpeed: 0, minAccuracy: 0 }), [beginner]);
+  const words = useMemo(() => {
+    const own = current.text.split(' ');
+    // Trying again starts at a different place, so it is typed and not remembered.
+    const turn = own.length > 3 && !timed ? attempt % own.length : 0;
+    return [...own.slice(turn), ...own.slice(0, turn)];
+  }, [current.text, attempt, timed]);
+  const more = useRef(index);
+  const generate = useCallback((count: number) => {
+    if (!timed) return words;
+    const text = [...words];
+    while (text.length < count) text.push(...passages[++more.current % passages.length]!.text.split(' '));
+    return text;
+  }, [timed, words]);
+  const { state, processKey, repeat } = useTypingRun({ testMode: timed ? 'time' : 'words', duration: current.duration, wordCount: words.length, generate, config, resetKey: '' });
+
+  const wanted = review ? 90 : accuracyFor(lesson, goalAccuracy);
+  const target = placement ? lesson.speed : last && lesson.stage >= 9 && lesson.stage < 15 ? lesson.speed : 0;
+  const good = state.isFinished && state.accuracy >= wanted && state.wpm >= target && state.missedChars === 0;
+  const passed = good && last;
+  const metadata = useMemo(() => ({ ...(index >= 0 ? { lessonIndex: index } : {}), lessonTitle: lesson.title, phase: current.id, curriculumVersion: 3, practicePassed: good, passed, ...(review ? { review: true } : {}), ...(placement ? { placementStage: placement } : {}), targets: { accuracy: wanted, wpm: target }, configuration: { ...config, textType: placement ? 'course check' : 'guided lesson', testMode: timed ? 'time' : 'words', duration: timed ? current.duration : null, wordCount: timed ? null : words.length } }), [index, lesson.title, current, good, passed, review, placement, wanted, target, config, timed, words.length]);
+  useAttemptRecorder(state, 'lesson', `${review ? 'Review' : placement ? 'Check' : 'Lesson'} · ${lesson.title} · ${current.label}`, metadata);
+
+  const expected = state.words[state.currentWordIndex]?.chars[state.currentCharIndex]?.char ?? ' ';
+  const press = useCallback((event: KeyboardEvent) => {
+    if (event.key.length === 1) setMistake(event.key === expected ? null : explainMistake(expected, event.key));
+    processKey(event);
+  }, [expected, processKey]);
+  const look = useMemo(() => ({ ...settings, visibleLines: timed || words.length > 40 ? 4 : 3, blindMode: false, flipTestColors: false, indicateTypos: 'off' as const }), [settings, timed, words.length]);
+  const share = state.isFinished ? 1 : timed ? state.elapsedMs / 1000 / current.duration : state.currentWordIndex / Math.max(1, state.words.length) + (state.currentCharIndex / Math.max(1, state.words[state.currentWordIndex]?.chars.length ?? 1)) / Math.max(1, state.words.length);
+  const guide = showGuide || (!!mistake && lesson.stage < 8);
+  const weakest = [...state.keyStats].filter(row => row.errors > 0 && row.key !== ' ').sort((a, b) => b.errors / b.attempts - a.errors / a.attempts)[0];
+
+  if (state.isFinished) {
+    const speedShort = state.accuracy >= wanted && state.wpm < target;
+    return <div className="run-sheet lesson-result" data-passed={good}>
+      <Horse gait={good ? gaitFor(state.wpm).id : 'walk'} moving={good}/>
+      <div><h2 role="status">{!good ? 'Nearly. Once more, a little slower.' : !last ? 'Good. Now without the picture.' : placement ? 'You can skip ahead' : review ? 'It stuck' : doneTitle(lesson)}</h2>
+        <p>{good ? last ? placement ? 'The earlier stages are open now, whenever you want them.' : review ? 'It will come back for another look in a while.' : 'It will come back for a quick look in a day or so, which is what makes it last.' : 'Trust your fingers. The keyboard appears again if you slip.'
+          : state.missedChars > 0 ? `${state.missedChars} ${state.missedChars === 1 ? 'letter was' : 'letters were'} skipped. Finish each word before the Space.`
+          : speedShort ? `That was accurate. This lesson asks for ${target} WPM.`
+          : weakest ? `${keyLabel(weakest.key)} went wrong ${weakest.errors} of ${weakest.attempts} times. ${describeKey(weakest.key)}` : `Aim for ${wanted}% accuracy.`}</p>
+        <dl className="lesson-figures"><div><dt>Accuracy</dt><dd>{Math.round(state.accuracy)}%<small> of {wanted}% needed</small></dd></div>{(target > 0 || lesson.stage > 4) && <div><dt>Speed</dt><dd>{state.wpm}<small> WPM{target ? `, ${target} needed` : ''}</small></dd></div>}</dl>
+        <div className="button-row">{good
+          ? <><NextButton onClick={last ? onNext : onAdvance}>{!last ? 'From memory' : review || placement ? 'Back to the lessons' : next ? `Next: ${next.title}` : 'Back to the lessons'} <ArrowRight size={20}/></NextButton><button type="button" className="text-button" onClick={onAgain}><RotateCcw size={17}/> Once more</button></>
+          : <><NextButton onClick={onAgain}><RotateCcw size={19}/> Try again</NextButton><button type="button" className="text-button" onClick={onBack}>All lessons</button></>}</div>
+        {(notice || !user) && last && good && <p className="quiet lesson-saved">{notice || 'Saved in this browser.'}</p>}
+      </div>
+    </div>;
+  }
+  return <div className="run-sheet lesson-sheet">
+    <GaitTrack progress={share} gait={gaitFor(state.wpm).id} moving={state.isStarted} letter={expected.trim() || undefined} label={`${Math.round(share * 100)}% of this step`}/>
+    <TypingDisplay state={state} processKey={press} onQuickRestart={repeat} settings={look}/>
+    <div className="lesson-coach" data-mistake={!!mistake} role="status">{mistake ? <p><strong>{mistake.title}.</strong> {mistake.fix}</p> : <p>{timed ? `${Math.max(0, Math.ceil(current.duration - state.elapsedMs / 1000))} seconds left` : `Aim for ${wanted}% accuracy.`}{target ? ` Target: ${target} WPM.` : !timed ? ' There is no clock.' : ''}</p>}
+      {!current.guided && lesson.stage < 9 && <button type="button" className="text-button" aria-pressed={showGuide} onClick={() => setShowGuide(value => !value)}>{showGuide ? 'Hide the keyboard' : 'Show the keyboard'}</button>}</div>
+    {guide ? <div className="run-guide"><KeyGuide next={expected}/></div> : lesson.stage < 8 && <div className="run-guide lesson-quiet"><Hands target=""/></div>}
+  </div>;
+}
+
+function doneTitle(lesson: LearningLesson) {
+  const key = newKey(lesson);
+  return key ? `You know ${key === ' ' ? 'the Spacebar' : keyLabel(key)}` : 'Lesson done';
 }

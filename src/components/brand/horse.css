@@ -1,0 +1,40 @@
+.horse { display: block; overflow: visible; }
+.horse-coat { fill: var(--th-accent); }
+.horse-silk { fill: var(--th-silk); }
+.horse-cap { fill: var(--th-silk-soft); }
+.horse-letter { font: 700 9px var(--font-type); fill: var(--th-text-primary); }
+.horse-eye { fill: var(--th-card-bg); }
+.horse[data-tone='pace'] { opacity: .45; }
+.horse[data-tone='pace'] .horse-coat, .horse[data-tone='pace'] .horse-silk { fill: var(--th-text-muted); }
+.horse[data-tone='pace'] .horse-cap { fill: var(--th-surface); }
+
+/* The legs are drawn stretched out for a gallop. Slower gaits gather them back under the body. */
+.horse { --stride: .95s; --swing: 9deg; --lift: 1px; --gather: 44deg; }
+.horse[data-gait='trot'] { --stride: .62s; --swing: 15deg; --lift: 2px; --gather: 30deg; }
+.horse[data-gait='canter'] { --stride: .48s; --swing: 23deg; --lift: 3.5px; --gather: 13deg; }
+.horse[data-gait='gallop'] { --stride: .34s; --swing: 30deg; --lift: 5px; --gather: 0deg; }
+.horse-leg, .horse-tail, .horse-body { transform-box: view-box; animation: var(--stride) ease-in-out infinite alternate paused; }
+.horse[data-moving='true'] :is(.horse-leg, .horse-tail, .horse-body) { animation-play-state: running; }
+.horse-leg-hind { transform-origin: 30px 47px; animation-name: leg-back; rotate: calc(var(--gather) * -1); }
+.horse-leg-hind-far { transform-origin: 34px 49px; animation-name: leg-front; }
+.horse-leg-fore { transform-origin: 83px 48px; animation-name: leg-front; }
+.horse-leg-fore-far { transform-origin: 79px 49px; animation-name: leg-back; rotate: var(--gather); }
+.horse-tail { transform-origin: 25px 40px; animation-name: tail; }
+.horse-body { transform-origin: 60px 50px; animation-name: lift; animation-duration: calc(var(--stride) / 2); }
+@keyframes leg-back { from { transform: rotate(var(--swing)); } to { transform: rotate(calc(var(--swing) * -1)); } }
+@keyframes leg-front { from { transform: rotate(calc(var(--swing) * -1)); } to { transform: rotate(var(--swing)); } }
+@keyframes tail { from { transform: rotate(5deg); } to { transform: rotate(-9deg); } }
+@keyframes lift { from { transform: translateY(0); } to { transform: translateY(calc(var(--lift) * -1)); } }
+
+.gait-track { position: relative; height: 74px; overflow: hidden; background: var(--th-surface); border-bottom: 1px solid var(--th-divider); --runner: 84px; }
+.gait-turf { position: absolute; inset: auto 0 0; height: 22px; background: repeating-linear-gradient(90deg, var(--th-surface-hover) 0 32px, var(--th-surface) 32px 64px); border-top: 2px solid var(--th-divider); }
+.gait-turf i { position: absolute; bottom: 100%; width: 2px; height: 9px; background: var(--th-divider); }
+.gait-turf b { position: absolute; right: 14px; bottom: 100%; width: 8px; height: 40px; border-radius: 3px 3px 0 0; background: repeating-linear-gradient(0deg, var(--th-silk) 0 8px, var(--th-card-bg) 8px 16px); box-shadow: 0 0 0 1px var(--th-divider); }
+.gait-runner { position: absolute; bottom: 9px; left: 0; width: var(--runner); transform: translateX(calc(var(--at) * (var(--track-width, 60cqw) - var(--runner)))); transition: transform .35s linear; }
+.gait-runner .horse { width: 100%; }
+.gait-runner-pace { bottom: 17px; }
+.gait-runner-pace span { position: absolute; top: -3px; left: 100%; padding-left: 2px; font-size: 13px; line-height: 1; white-space: nowrap; color: var(--th-text-muted); }
+.gait-track { container-type: inline-size; }
+.gait-runner { --track-width: calc(100cqw - 24px); }
+@media (max-width: 640px) { .gait-track { height: 58px; --runner: 64px; } .gait-turf b { height: 30px; } }
+@media (prefers-reduced-motion: reduce) { .horse :is(.horse-leg, .horse-tail, .horse-body) { animation: none; } .gait-runner { transition: none; } }

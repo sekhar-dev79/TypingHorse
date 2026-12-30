@@ -1,82 +1,65 @@
-import { useGameAttempt } from '../../hooks/useGameAttempt';
+import { LockKeyhole, LockKeyholeOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { LockKeyhole, LockKeyholeOpen, ScanText } from 'lucide-react';
-import { CaretInput } from '../typing/CaretInput';
-import { ThemedSelect } from '../settings/ThemedSelect';
 import { SessionReport } from '../results/SessionReport';
+import { CaretInput } from '../typing/CaretInput';
+import { Segmented } from '../ui/Segmented';
+import { GameArt } from './GameArt';
+import { GameActions, GameCover, Hud, onEnter, PauseCover, RoundMarks, RoundReview, useGame } from './gameKit';
 import { createSkillRound, firstDifference, type SkillKind, type SkillPrompt } from './skillRounds';
 
-export function SkillChallenge({kind}: {kind: SkillKind}) {
-  const proof = kind === 'proofreader';
-  const name = proof ? 'Proofreader' : 'Symbol Vault';
-  const [difficulty, setDifficulty] = useState('normal');
-  const [phase, setPhase] = useState<'ready'|'playing'|'finished'>('ready');
-  const [prompts, setPrompts] = useState<SkillPrompt[]>([]);
-  const [index, setIndex] = useState(0);
-  const [input, setInput] = useState('');
-  const [attempts, setAttempts] = useState(0);
-  const [tries, setTries] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [resolved, setResolved] = useState(false);
-  const [feedback, setFeedback] = useState('');
-  const [records, setRecords] = useState<{target:string; solved:boolean; firstTry:boolean}[]>([]);
-  const [seconds, setSeconds] = useState(0);
-  const elapsed = useRef(0);
-  const field = useRef<HTMLInputElement>(null);
-  const prompt = prompts[index];
-  const solved = records.filter(item => item.solved).length;
-  const firstTry = records.filter(item => item.firstTry).length;
-  const score = records.reduce((sum,item) => sum + (item.firstTry ? 100 : item.solved ? 60 : 0),0);
-  function start() {
-    const round = createSkillRound(kind,difficulty);
-    setPrompts(round); setIndex(0); setInput(round[0]!.initial); setPhase('playing');
-    setRecords([]); setAttempts(0); setTries(0); setFeedback(''); setResolved(false); setPaused(false); setSeconds(0); elapsed.current = 0;
-  }
-  useGameAttempt(phase, paused, name, { difficulty });
-  useEffect(() => {
-    if (phase !== 'playing' || paused) return;
-    const started = performance.now();
-    const interval = setInterval(() => setSeconds((elapsed.current + performance.now() - started)/1000),200);
-    const hide = () => {if (document.hidden) setPaused(true);};
-    document.addEventListener('visibilitychange',hide);
-    return () => { elapsed.current += performance.now() - started; clearInterval(interval); document.removeEventListener('visibilitychange',hide); };
-  },[phase,paused]);
-  useEffect(() => { if (phase === 'playing' && !paused && !resolved) field.current?.focus(); },[phase,index,paused,resolved]);
+const ROUNDS = 8;
+interface Solved { target: string; solved: boolean; firstTry: boolean }
+const words = {
+  proofreader: { name: 'Proofreader', title: 'Every sentence has a mistake', cover: 'Find it and fix it with as few keys as you can. The arrow keys, Home and End get you there faster than Backspace.', action: 'Start reading', round: 'Sentence', check: 'Check my fix', label: 'Fix the sentence' },
+  vault: { name: 'Symbol Vault', title: 'Eight locks between you and the vault', cover: 'Type each code exactly. Capitals, brackets and spaces all count.', action: 'Pick the first lock', round: 'Lock', check: 'Try the code', label: 'Type the code' },
+};
+
+/** The word being typed at this place, or the one before it. */
+const wordAt = (text: string, at: number) => { const start = text.lastIndexOf(' ', Math.max(0, at - 1)) + 1; return text.slice(start).split(' ')[0] || text.trim().split(' ').slice(-1)[0]!; };
+
+export function SkillChallenge({ kind }: { kind: SkillKind }) {
+  const proof = kind === 'proofreader', text = words[kind];
+  const [difficulty, setDifficulty] = useState('normal'), game = useGame(text.name, { difficulty });
+  const [prompts, setPrompts] = useState<SkillPrompt[]>([]), [index, setIndex] = useState(0), [input, setInput] = useState(''), [tries, setTries] = useState(0), [attempts, setAttempts] = useState(0);
+  const [resolved, setResolved] = useState(false), [feedback, setFeedback] = useState(''), [records, setRecords] = useState<Solved[]>([]);
+  const field = useRef<HTMLInputElement>(null), nextButton = useRef<HTMLButtonElement>(null), prompt = prompts[index];
+  const solved = records.filter(row => row.solved).length, firstTry = records.filter(row => row.firstTry).length, score = records.reduce((sum, row) => sum + (row.firstTry ? 100 : row.solved ? 60 : 0), 0);
+
+  function start() { const round = createSkillRound(kind, difficulty); setPrompts(round); setIndex(0); setInput(round[0]!.initial); setRecords([]); setAttempts(0); setTries(0); setFeedback(''); setResolved(false); game.start(); }
+  useEffect(() => { if (!game.active) return; if (resolved) nextButton.current?.focus({ preventScroll: true }); else { field.current?.focus({ preventScroll: true }); if (proof) field.current?.setSelectionRange(0, 0); } }, [game.active, index, resolved, proof]);
   function check() {
-    if (!prompt || paused || resolved || phase !== 'playing') return;
-    setAttempts(value => value + 1); setTries(value => value + 1);
-    const mismatch = firstDifference(input,prompt.target);
-    if (mismatch === -1) {
-      setRecords(values => [...values,{target:prompt.target,solved:true,firstTry:tries === 0}]);
-      setFeedback(proof ? 'Repaired. Clean, accurate editing.' : 'Lock opened. Exact match.'); setResolved(true);
-    } else setFeedback(`Check character ${mismatch + 1}. ${input.length !== prompt.target.length ? `The answer needs ${prompt.target.length} characters including spaces.` : 'Watch capitals, punctuation, and letter order.'}`);
+    if (!prompt || !game.active || resolved) return;
+    setAttempts(value => value + 1);
+    const at = firstDifference(input, prompt.target);
+    if (at === -1) { setRecords(rows => [...rows, { target: prompt.target, solved: true, firstTry: tries === 0 }]); setFeedback(tries === 0 ? 'Right first time.' : 'Got it.'); setResolved(true); return; }
+    setTries(value => value + 1);
+    // Proofreader keeps the answer back: first the kind of mistake, then the place.
+    setFeedback(proof ? tries === 0 ? prompt.hint : `Look closely at “${wordAt(input, at)}”.` : input.length < at + 1 ? `${input ? 'So far so good. ' : ''}It is ${prompt.target.length} characters long.` : `Character ${at + 1} should be ${prompt.target[at] === undefined ? 'left out' : prompt.target[at] === ' ' ? 'a space' : prompt.target[at]}.`);
+    if (!proof) field.current?.setSelectionRange(at, Math.min(input.length, at + 1));
   }
-  function reveal() {
-    if (!prompt || resolved || paused) return;
-    setRecords(values => [...values,{target:prompt.target,solved:false,firstTry:false}]); setInput(prompt.target); setResolved(true); setFeedback('Answer revealed. Review the correction before continuing.');
-  }
-  function next() {
-    if (index === prompts.length - 1) {setPhase('finished'); return;}
-    const nextIndex = index + 1; setIndex(nextIndex); setInput(prompts[nextIndex]!.initial); setResolved(false); setTries(0); setFeedback('');
-  }
-  if (phase === 'finished') return <SessionReport gameData={{game:name, outcome: records.length >= 8 ? 'completed' : 'stopped', difficulty, seconds, attempts, score, records}} title={solved === 8 ? (proof ? 'Every detail corrected.' : 'Vault unlocked.') : 'Session complete.'} subtitle={`${name}${proof ? '' : ` · ${difficulty}`} · ${records.length} of 8 challenges completed`}
-    metrics={[{label:'Score',value:score,note:'100 first try · 60 after retries'},{label:'Solved',value:`${solved}/${records.length}`,note:'without revealing the answer'},{label:'First try',value:firstTry,note:'exact on the first submission'}]}
-    details={[{label:'Game',value:name},{label:'Active time',value:`${seconds.toFixed(1)} seconds`},{label:'Submissions',value:attempts},{label:'Revealed answers',value:records.length-solved},{label:'Challenges remaining',value:8-records.length},{label:'Precision',value:attempts ? `${Math.round(solved/attempts*100)}%` : '—',note:'successful submissions / all submissions'}]}
-    actions={<><button className="primary-button" onClick={start}>Play again</button><button className="secondary-button" onClick={() => setPhase('ready')}>Change options</button></>}>
-    <div className="report-coaching"><h2>Review your round</h2><ul className="round-review">{records.map((item,i) => <li key={i}><span>{item.solved ? '✓' : '↗'}</span><code>{item.target}</code><small>{item.firstTry ? 'First try' : item.solved ? 'Corrected' : 'Revealed'}</small></li>)}</ul>{!records.length && <p>Start a new round to complete your first challenge.</p>}</div>
+  function reveal() { if (!prompt || resolved || !game.active) return; setRecords(rows => [...rows, { target: prompt.target, solved: false, firstTry: false }]); setInput(prompt.target); setResolved(true); setFeedback(proof ? prompt.hint : 'Shown, not solved. The next one is yours.'); }
+  function next() { if (index === prompts.length - 1) { game.finish(); return; } setIndex(index + 1); setInput(prompts[index + 1]!.initial); setResolved(false); setTries(0); setFeedback(''); }
+
+  if (game.phase === 'finished') return <SessionReport title={solved === ROUNDS ? proof ? 'Nothing gets past you' : 'The vault is open' : records.length === ROUNDS ? 'Round complete' : 'Round stopped'} subtitle={`${text.name}${proof ? '' : ` · ${difficulty}`}`}
+    gameData={{ game: text.name, outcome: records.length >= ROUNDS ? 'completed' : 'stopped', passed: solved > ROUNDS / 2, difficulty, seconds: game.seconds(), activeSeconds: game.seconds(), attempts, score, records }}
+    metrics={[{ label: 'Score', value: score, note: '100 first time, 60 after' }, { label: 'Solved', value: `${solved} of ${ROUNDS}` }, { label: 'First time', value: firstTry }]}
+    details={[{ label: 'Checks', value: attempts }, { label: 'Answers shown', value: records.length - solved }, { label: 'Time', value: `${game.seconds().toFixed(0)} s` }]}
+    actions={<><button className="primary-button" onClick={start}>Play again</button>{!proof && <button className="text-button" onClick={game.setup}>Change the locks</button>}</>}>
+    <RoundReview title={proof ? 'The sentences, corrected' : 'The codes'} items={records.map(row => ({ label: row.target, right: row.solved, note: row.firstTry ? 'first time' : row.solved ? 'after another look' : 'shown' }))}/>
   </SessionReport>;
-  return <section className={`challenge-panel skill-challenge ${proof ? 'proof-game' : 'vault-game'}`}>
-    <div className={`skill-emblem ${resolved ? 'unlocked' : ''}`} aria-hidden="true">{proof ? <ScanText size={30}/> : resolved ? <LockKeyholeOpen size={30}/> : <LockKeyhole size={30}/>}<i/><i/></div>
-    <div className="game-options">{!proof && <ThemedSelect label="Difficulty" value={difficulty} disabled={phase === 'playing'} onChange={setDifficulty} options={[{value:'easy',label:'Easy',description:'Numbers and simple separators'},{value:'normal',label:'Normal',description:'Shift keys and mixed symbols'},{value:'hard',label:'Hard',description:'Brackets, quotes, and code patterns'}]}/>}<span>{proof ? 'Precision editing' : 'Eight locks. One vault.'} · No time limit</span></div>
-    {phase === 'ready' ? <div className="challenge-stage"><h2>{proof ? 'Small edits. Sharp eyes.' : 'Precision opens every lock.'}</h2><p>{proof ? 'Repair the sentence in the input. Use arrows, Home, End, and Backspace to edit. Match the reference exactly and press Enter.' : 'Type each code exactly and press Enter. Earn 100 points on your first try, or 60 after correcting it.'}</p><button className="primary-button" onClick={start}>Start round</button></div> : <>
-      <div className="challenge-hud"><span><strong>{index+1}/8</strong>{proof ? 'repair' : 'lock'}</span><span><strong>{score}</strong>points</span><span><strong>{firstTry}</strong>first try</span></div>
-      <div className="lock-progress" aria-label={`${records.length} of 8 challenges completed`}>{Array.from({length:8},(_,i) => <span key={i} className={i < records.length ? records[i]?.solved ? 'complete' : 'revealed' : i === index ? 'current' : ''}/>)}</div>
-      <div className="challenge-stage"><span className="eyebrow">{paused ? 'PAUSED' : proof ? 'REFERENCE SENTENCE' : 'ACCESS CODE'}</span><div className="skill-reference">{paused ? 'Take a breath.' : prompt?.target}</div><p>{paused ? 'Resume when you are ready.' : prompt?.hint}</p>
-        <CaretInput ref={field} aria-label={proof ? 'Repair the sentence' : 'Access code'} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') {e.preventDefault(); check();} }} disabled={paused || resolved} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={120}/>
-        <p role="status">{feedback || (proof ? 'Edit the sentence below the reference, then check your repair.' : 'Every symbol counts. Take your time.')}</p>
-        {!paused && (resolved ? <button autoFocus className="primary-button" onClick={next}>{index === 7 ? 'View results' : 'Next challenge'}</button> : <div className="button-row"><button className="primary-button" onClick={check}>Check {proof ? 'repair' : 'code'}</button><button className="text-button" onClick={reveal}>Reveal & skip</button></div>)}
-      </div>
-      <div className="button-row"><button className="secondary-button" onClick={() => setPaused(value => !value)}>{paused ? 'Resume' : 'Pause'}</button><button className="text-button" onClick={() => setPhase('finished')}>End round</button></div>
-    </>}
+  return <section className="game">
+    {game.phase === 'ready' ? !proof && <div className="game-setup"><Segmented label="Locks" value={difficulty} options={[{ value: 'easy', label: 'Numbers', title: 'Digits and simple separators' }, { value: 'normal', label: 'Symbols', title: 'Shift keys and mixed symbols' }, { value: 'hard', label: 'Code', title: 'Brackets, quotes and tags' }]} onChange={setDifficulty}/></div>
+      : <><Hud items={[{ label: text.round, value: `${index + 1} of ${ROUNDS}` }, { label: 'First time', value: firstTry }, { label: 'Score', value: score }]}/><RoundMarks total={ROUNDS} results={records.map(row => row.solved)} label={`${records.length} of ${ROUNDS} done, ${solved} solved`}/></>}
+    <div className={`game-stage ${proof ? 'proof-stage' : 'vault-stage'}`} data-solved={resolved}>
+      {game.phase === 'ready' ? <GameCover art={<GameArt id={kind}/>} title={text.title} action={text.action} onAction={start}>{text.cover}</GameCover>
+        : game.paused ? <PauseCover onResume={game.resume}/>
+        : <form onSubmit={event => event.preventDefault()}>
+          {proof ? <p className="stage-cue">{resolved ? 'Corrected' : 'What is wrong here?'}</p> : <><div className="vault-lock" data-open={resolved} aria-hidden="true">{resolved ? <LockKeyholeOpen size={34}/> : <LockKeyhole size={34}/>}</div><p className="vault-code">{prompt?.target}</p></>}
+          <CaretInput key={index} ref={field} aria-label={text.label} onKeyDown={onEnter(check)} value={input} onChange={event => setInput(event.target.value)} disabled={resolved} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={120}/>
+          <p role="status" className={!resolved && feedback ? 'stage-hint' : ''}>{feedback || (proof ? 'Change it, then press Enter.' : 'Press Enter when it matches.')}</p>
+          <div className="stage-buttons">{resolved ? <button ref={nextButton} type="button" className="primary-button" onKeyDown={onEnter(next)} onClick={next}>{index === ROUNDS - 1 ? 'See how you did' : 'Next'}</button> : <><button type="button" className="primary-button" onClick={check}>{text.check}</button><button type="button" className="text-button" onClick={reveal}>Show the answer</button></>}</div>
+        </form>}
+    </div>
+    {game.phase === 'playing' && <GameActions paused={game.paused} onPause={game.togglePause} onEnd={game.finish} end="End the round"/>}
   </section>;
 }
