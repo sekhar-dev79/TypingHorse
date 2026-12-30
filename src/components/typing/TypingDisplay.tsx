@@ -175,7 +175,7 @@ export function TypingDisplay({ state, processKey, onQuickRestart, settings, lab
   return (
     <div className="typing-frame" data-paused={settings.focusHint && !isFocused && !state.isFinished && !state.isFailed}>
       {settings.focusHint && !isFocused && !state.isFinished && !state.isFailed && (
-        <button type="button" tabIndex={-1} className="focus-overlay" onClick={focusTyping}><span>Click here or press any key to type</span></button>
+        <button type="button" tabIndex={-1} className="focus-overlay" onClick={focusTyping}><span>Type or tap here to ride on</span></button>
       )}
       <input ref={mobileRef} className="mobile-typing-input" aria-label="Type here" onFocus={activate} onBlur={deactivate} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="next" defaultValue={SENTINEL}
         onKeyDown={event => { if (event.key === 'Backspace' || event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); handleKeyDown(event.nativeEvent); } }}

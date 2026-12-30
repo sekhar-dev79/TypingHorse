@@ -75,7 +75,7 @@ export function KeyCatcher({ enabled, onKey, label, onFocusChange }: { enabled: 
         const field = event.currentTarget, value = field.value; field.value = SENTINEL;
         if (!value) onKey('Backspace'); else for (const key of value.replace(SENTINEL, '')) onKey(key);
       }}/>
-    {enabled && !focused && <span className="catcher-note" aria-hidden="true">Click here or press any key to carry on</span>}
+    {enabled && !focused && <span className="catcher-note" aria-hidden="true">Type or tap here to carry on</span>}
   </>;
 }
 
