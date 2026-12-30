@@ -130,7 +130,7 @@ export const defaultSettings: Settings = {
   difficulty: 'normal', blindMode: false, stopOnError: 'off', deleteOnError: 'off', confidenceMode: 'off', freedomMode: false, strictSpace: false, oppositeShift: false, quickEnd: false,
   minSpeed: 0, minAccuracy: 0, minBurst: 0, restartKey: 'both', keepText: false, plainLetters: false, britishSpelling: false,
   clickSound: 'off', errorSound: 'off', soundVolume: 0.5, timeWarning: 0, gameSounds: true, scenery: 'auto',
-  randomTheme: 'off', wallpaperFit: 'cover', wallpaperDim: 60, wallpaperBlur: 0, runLabel: '',
+  randomTheme: 'off', wallpaperFit: 'cover', wallpaperDim: 75, wallpaperBlur: 0, runLabel: '',
 };
 
 /** Every choice a setting can hold. Anything else in storage or in an imported file is ignored. */

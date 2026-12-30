@@ -8,7 +8,15 @@ function seeded(seed) { let state = seed; return () => { state = (state * 16807)
 const day = 86_400_000;
 
 export async function verifyFeatures(load) {
-  await verifyReplay(load); await verifyMistakes(load); await verifySettings(load); await verifyPractice(load); await verifyRide(load); await verifyComet(load); await verifyBow(load); await verifyTower(load); await verifyFlight(load); await verifyLake(load);
+  await verifyReplay(load); await verifyMistakes(load); await verifySettings(load); await verifyOwnTheme(load); await verifyPractice(load); await verifyRide(load); await verifyComet(load); await verifyBow(load); await verifyTower(load); await verifyFlight(load); await verifyLake(load);
+}
+
+async function verifyOwnTheme(load) {
+  const { buildOwnTheme, contrast } = await load('themes/themes'), random = seeded(41), colour = () => `#${Math.floor(random() * 0xffffff).toString(16).padStart(6, '0')}`;
+  for (let round = 0; round < 600; round++) {
+    const picked = Object.fromEntries(['page', 'sheet', 'ink', 'accent', 'silk', 'wrong', 'rail'].map(key => [key, colour()])), made = buildOwnTheme(picked);
+    for (const text of ['textPrimary', 'textSecondary', 'textMuted', 'accent']) for (const under of ['background', 'cardBg']) assert(contrast(made[text], made[under]) >= 4.49, `${text} can be read on ${under} whatever colours are picked: ${JSON.stringify(picked)}`);
+  }
 }
 
 async function verifyReplay(load) {

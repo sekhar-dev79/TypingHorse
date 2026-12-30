@@ -257,19 +257,20 @@ export function mix(first: string, second: string, share: number): string {
   const a = parseInt(first.slice(1, 7), 16), b = parseInt(second.slice(1, 7), 16);
   return `#${[16, 8, 0].map(shift => Math.round((a >> shift & 255) * (1 - share) + (b >> shift & 255) * share).toString(16).padStart(2, '0')).join('')}`;
 }
-/** Moves a colour towards the text colour, and no further than it has to, until it can be read on the background. */
-function readable(colour: string, background: string, ink: string, least = 4.5): string {
-  for (let share = 0; share <= 1; share += .05) { const next = mix(colour, ink, share); if (contrast(next, background) >= least) return next; }
-  return ink;
+/** Moves a colour towards another, and no further than it has to, until it stands out from every colour it lies on. */
+function readable(colour: string, on: string | string[], towards: string, least = 4.5): string {
+  for (let step = 0; step <= 20; step++) { const next = mix(colour, towards, step / 20); if ([on].flat().every(under => contrast(next, under) >= least)) return next; }
+  return towards;
 }
 /** Any seven colours make a theme that can be read. Text that would be too faint is strengthened. */
 export function buildOwnTheme(colours: OwnColours): Theme {
-  const { page, sheet, silk, rail } = colours, group = luminance(sheet) > .22 ? 'light' : 'dark', strongest = luminance(sheet) > .22 ? '#000000' : '#FFFFFF';
-  const ink = readable(colours.ink, sheet, strongest, 7), hover = mix(sheet, ink, .1);
-  const accent = readable(colours.accent, sheet, ink), wrong = readable(colours.wrong, sheet, ink);
+  const { sheet, silk, rail } = colours, group = luminance(sheet) > .18 ? 'light' : 'dark', strongest = group === 'light' ? '#000000' : '#FFFFFF';
+  // Headings lie on the page and the typing on a sheet, in the same ink. So a dark page cannot carry light sheets, or the other way round.
+  const ink = readable(colours.ink, sheet, strongest, 7), page = readable(colours.page, ink, sheet, 6.5), well = mix(page, ink, .07), hover = mix(sheet, ink, .1);
+  const accent = readable(colours.accent, [sheet, page], ink), wrong = readable(colours.wrong, [sheet, page], ink);
   return fromPalette('own', {
-    label: 'My theme', note: 'The colours you picked.', family: 'signature', group, page, well: mix(page, ink, .07), sheet, control: mix(sheet, ink, .04), controlHover: hover, line: mix(sheet, ink, .22),
-    ink, soft: readable(mix(ink, sheet, .2), hover, ink, 5), faint: readable(mix(ink, sheet, .34), hover, ink), typed: accent, wrong, accent, accentHover: mix(accent, ink, .2), silk, silkSoft: mix(silk, sheet, .68),
+    label: 'My theme', note: 'The colours you picked.', family: 'signature', group, page, well, sheet, control: mix(sheet, ink, .04), controlHover: hover, line: mix(sheet, ink, .22),
+    ink, soft: readable(mix(ink, sheet, .2), [hover, well], ink, 5), faint: readable(mix(ink, sheet, .34), [hover, well], ink), typed: accent, wrong, accent, accentHover: mix(accent, ink, .2), silk, silkSoft: mix(silk, sheet, .68),
     rail, railInk: contrast(rail, '#FFFFFF') > contrast(rail, '#111111') ? mix('#FFFFFF', rail, .08) : mix('#111111', rail, .08),
   });
 }

@@ -12,13 +12,13 @@ export default function ThemeMaker({ onClose }: { onClose: () => void }) {
   const { theme, ownColours, saveOwn } = useTheme();
   const [colours, setColours] = useState<OwnColours>(() => ownColours ?? coloursOf(theme)), [code, setCode] = useState(''), [note, setNote] = useState('');
   const made = useMemo(() => buildOwnTheme(colours), [colours]);
-  const changed = [!same(made.textPrimary, colours.ink) && 'text', !same(made.accent, colours.accent) && 'main colour', !same(made.incorrect, colours.wrong) && 'mistake colour'].filter(Boolean);
+  const samePage = same(made.background, colours.page), changed = [!same(made.textPrimary, colours.ink) && 'text', !same(made.accent, colours.accent) && 'main colour', !same(made.incorrect, colours.wrong) && 'mistake colour'].filter(Boolean);
   function load() { const next = decode(code); if (next) { setColours(next); setNote('Colours loaded.'); setCode(''); } else setNote('That is not a TypingHorse colour code.'); }
   return <div className="theme-maker">
     <div className="maker-colours">{ownColourNames.map(({ key, label, note: hint }) => <label key={key}><input type="color" value={colours[key]} onChange={event => setColours(now => ({ ...now, [key]: event.target.value }))}/><span><strong>{label}</strong><small>{hint}</small></span></label>)}</div>
     <div className="maker-side">
       <MadePreview theme={made}/>
-      <p className="quiet">{changed.length ? `The ${changed.join(' and the ')} will be a little ${made.group === 'dark' ? 'lighter' : 'darker'} than you picked, so it can be read.` : 'Every colour can be read as it is.'}</p>
+      <p className="quiet">{changed.length ? `The ${changed.join(' and the ')} will be a little ${made.group === 'dark' ? 'lighter' : 'darker'} than you picked, so it can be read.` : samePage ? 'Every colour can be read as it is.' : ''}{!samePage && ` The page will be ${made.group === 'dark' ? 'darker' : 'lighter'} than you picked, because the same text is used on the page and on the sheets.`}</p>
       <div className="button-row"><button type="button" className="primary-button" onClick={() => { saveOwn(colours); onClose(); }}>Use this theme</button><button type="button" className="secondary-button" onClick={onClose}>Back to the gallery</button></div>
       <details className="maker-share"><summary>Share or load colours</summary>
         <p className="quiet">Send this code to a friend, or paste one of theirs.</p>
