@@ -2,7 +2,7 @@ import { WORD_LIST } from '../data/words';
 import { passages } from '../data/passages';
 import type { DrillFocus } from '../lib/focus';
 
-export type TextType = 'words' | 'sentences' | 'punctuation' | 'numbers' | 'alphanumeric' | 'code' | 'smart' | 'mistakes' | 'custom' | 'doubles' | 'longwords' | 'madeup' | 'symbols' | 'hex' | 'binary' | 'network' | 'morse';
+export type TextType = 'words' | 'sentences' | 'punctuation' | 'numbers' | 'alphanumeric' | 'code' | 'smart' | 'mistakes' | 'letters' | 'book' | 'custom' | 'doubles' | 'longwords' | 'madeup' | 'symbols' | 'hex' | 'binary' | 'network' | 'morse';
 
 const below = (limit: number) => Math.floor(Math.random() * limit);
 const pick = <T,>(list: readonly T[]): T => list[below(list.length)]!;
@@ -114,10 +114,10 @@ export function focusScore(word: string, focus: DrillFocus): number {
 
 // The everyday list has almost no words with these letters, so they bring their own.
 const rareWords: Record<string, string[]> = {
-  q: ['quick', 'quiet', 'quite', 'question', 'equal', 'quality', 'square', 'request', 'quarter', 'unique'],
-  z: ['zero', 'size', 'prize', 'lazy', 'dozen', 'zone', 'frozen', 'puzzle', 'amaze', 'citizen'],
-  x: ['next', 'six', 'extra', 'text', 'box', 'expect', 'mix', 'exact', 'relax', 'example'],
-  j: ['just', 'job', 'join', 'major', 'enjoy', 'object', 'project', 'joke', 'subject', 'jump'],
+  q: ['quick', 'quiet', 'quite', 'question', 'equal', 'quality', 'square', 'request', 'quarter', 'unique', 'queen', 'liquid', 'squirrel', 'antique', 'quote', 'require', 'squad', 'acquire', 'quilt', 'mosquito'],
+  z: ['zero', 'size', 'prize', 'lazy', 'dozen', 'zone', 'frozen', 'puzzle', 'amaze', 'citizen', 'breeze', 'pizza', 'zebra', 'horizon', 'bronze', 'gaze', 'zigzag', 'blaze', 'magazine', 'freeze'],
+  x: ['next', 'six', 'extra', 'text', 'box', 'expect', 'mix', 'exact', 'relax', 'example', 'fox', 'taxi', 'exit', 'wax', 'complex', 'index', 'oxygen', 'axis', 'explain', 'boxes'],
+  j: ['just', 'job', 'join', 'major', 'enjoy', 'object', 'project', 'joke', 'subject', 'jump', 'jacket', 'judge', 'juice', 'jungle', 'adjust', 'journey', 'jewel', 'majority', 'jam', 'banjo'],
 };
 
 /** Real words that lean on the weak keys and slow pairs, with easy ones mixed in to keep a rhythm. */
@@ -160,6 +160,26 @@ export function generateMistakes(count: number, pool: readonly string[], focus: 
   return words.slice(0, count);
 }
 
+/** Words made only of the letters someone has opened so far, most of them with the letter that needs work. */
+export function generateLetters(count: number, open: readonly string[], focus: string): string[] {
+  const allowed = new Set(open), real = WORD_LIST.filter(word => word.length > 1 && [...word].every(letter => allowed.has(letter))), wanted = [...new Set([...real, ...(rareWords[focus] ?? []).filter(word => [...word].every(letter => allowed.has(letter)))])].filter(word => word.includes(focus));
+  // Few real words fit a handful of letters. The rest are made from letters that follow each other in English.
+  const follow = new Map<string, string[]>(), first: string[] = [];
+  for (const word of WORD_LIST) for (let at = 0; at < word.length; at++) { const letter = word[at]!, next = word[at + 1]; if (!allowed.has(letter)) continue; if (!at) first.push(letter); if (next && allowed.has(next)) { const list = follow.get(letter) ?? []; list.push(next); follow.set(letter, list); } }
+  const invent = () => { let word = pick(first); const length = 3 + below(4); while (word.length < length) { const next = (follow.get(word[word.length - 1]!) ?? []).filter(letter => letter !== word[word.length - 1] || letter !== word[word.length - 2]); if (!next.length) break; word += pick(next); } return word; };
+  const openings = new Set(WORD_LIST.map(word => word.slice(0, 2))), endings = new Set(WORD_LIST.map(word => word.slice(-2)));
+  const readable = (word: string) => word.length > 2 && openings.has(word.slice(0, 2)) && endings.has(word.slice(-2)) && /[aeiouy]/.test(word) && !/[^aeiouy]{4}|[aeiouy]{4}|^(.)\1|^[^aeiouy]{3}|(.)\2.*(.)\3/.test(word) && [...word].every(letter => word.split(letter).length < 4);
+  const made = (needed: boolean) => { for (let attempt = 0; attempt < 60; attempt++) { const word = invent(); if (readable(word) && (!needed || word.includes(focus))) return word; } return needed && wanted.length ? pick(wanted) : real.length ? pick(real) : open.slice(0, 3).join(''); };
+  const words: string[] = [];
+  while (words.length < count) {
+    const lean = words.length % 5 < 3, pool = lean ? wanted : real, trust = Math.min(.85, pool.length / 40);
+    let word = pool.length && Math.random() < trust ? pick(pool) : made(lean);
+    for (let attempt = 0; attempt < 6 && words.slice(-7).includes(word); attempt++) word = pool.length > 9 ? pick(pool) : made(lean);
+    words.push(word);
+  }
+  return words;
+}
+
 const starts = 'b bl br c ch cl cr d dr f fl fr g gl gr h j k l m n p pl pr qu r s sh sl sm sp st str t th tr v w'.split(' '), middles = 'a e i o u ai ea ee oa oo ou'.split(' '), ends = 'b ck d f g l ll m n nd ng nk nt p r rk rn rt sh sk st t th x'.split(' ');
 /** Words that sound English and mean nothing, so nobody can guess ahead. */
 export const generateMadeUp = (count: number) => Array.from({ length: count }, () => Array.from({ length: 1 + below(2) }, () => pick(starts) + pick(middles)).join('') + pick(ends));
@@ -187,6 +207,7 @@ export function generateByType(type: TextType, count: number, pool: readonly str
     case 'code': return generateCode(count);
     case 'smart': return generateSmart(count, pool, focus);
     case 'mistakes': return generateMistakes(count, pool, focus);
+    case 'letters': return generateLetters(count, focus.keys.length > 2 ? focus.keys : [...'enitrl'], focus.keys[0] ?? 'e');
     case 'doubles': return generateWords(count, from(pool, word => /([a-z])\1/.test(word)));
     case 'longwords': return generateWords(count, from(pool, word => word.length >= 8));
     case 'madeup': return generateMadeUp(count);
@@ -195,6 +216,6 @@ export function generateByType(type: TextType, count: number, pool: readonly str
     case 'binary': return codeText('01', () => pick([4, 8]))(count);
     case 'network': return Array.from({ length: count }, () => Array.from({ length: 4 }, () => below(256)).join('.'));
     case 'morse': return generateWords(count, pool.filter(word => word.length > 1 && word.length < 6)).map(toMorse);
-    case 'custom': return cleanCustomText(custom).split(' ').filter(Boolean);
+    case 'book': case 'custom': return cleanCustomText(custom).split(' ').filter(Boolean);
   }
 }

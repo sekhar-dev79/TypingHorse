@@ -34,6 +34,10 @@ export interface RunPlan {
   language?: string;
   /** Where the text comes from, shown under it. */
   source?: string;
+  /** Saved with the run, for example the page of a book. */
+  extra?: Record<string, unknown>;
+  /** What the button for a new run says when it brings something particular. */
+  nextLabel?: string;
 }
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -56,7 +60,7 @@ function useMoving(state: EngineState) {
  * The typing screen shared by tests and practice. The text always comes first; where the choices
  * and the numbers go depends on the layout someone picked.
  */
-export function TypingWorkspace({ kind, heading, plan, setup, summary, tip, keyGuide = false, onPractise, onNewText }: { kind: 'test' | 'practice'; heading: ReactNode; plan: RunPlan; setup: ReactNode; summary: string; tip?: ReactNode; keyGuide?: boolean; onPractise: (focus: DrillFocus) => void; /** Brings a different text when a fresh run is asked for. */ onNewText?: () => void }) {
+export function TypingWorkspace({ kind, heading, plan, setup, summary, tip, keyGuide = false, onPractise, onNewText, onFinished }: { kind: 'test' | 'practice'; heading: ReactNode; plan: RunPlan; setup: ReactNode; summary: string; tip?: ReactNode; keyGuide?: boolean; onPractise: (focus: DrillFocus) => void; /** Brings a different text when a fresh run is asked for. */ onNewText?: () => void; /** Called once when a run is typed to its end. */ onFinished?: () => void }) {
   const { settings, updateSettings } = useSettings();
   const { progress } = useAccount();
   const [setupOpen, setSetupOpen] = useState(false);
@@ -69,7 +73,7 @@ export function TypingWorkspace({ kind, heading, plan, setup, summary, tip, keyG
   const twists = plan.twists ?? [], twisted = twists.map(twist => twist.label.toLowerCase()).join(' + ');
   // A run with a twist is a different sport, so it keeps its own records.
   const textType = twisted ? `${plan.textType}, ${twisted}` : plan.textType, modeLabel = twisted ? `${plan.modeLabel} · ${twisted}` : plan.modeLabel;
-  const configuration = useMemo(() => ({ ...config, vocabulary: plan.vocabulary, testMode: plan.testMode, duration: plan.testMode === 'time' ? plan.duration : null, wordCount: plan.testMode === 'words' ? plan.wordCount : null, textType, ...(settings.runLabel.trim() ? { label: settings.runLabel.trim() } : {}) }), [config, plan.vocabulary, plan.testMode, plan.duration, plan.wordCount, textType, settings.runLabel]);
+  const configuration = useMemo(() => ({ ...config, vocabulary: plan.vocabulary, testMode: plan.testMode, duration: plan.testMode === 'time' ? plan.duration : null, wordCount: plan.testMode === 'words' ? plan.wordCount : null, textType, ...plan.extra, ...(settings.runLabel.trim() ? { label: settings.runLabel.trim() } : {}) }), [config, plan.vocabulary, plan.testMode, plan.duration, plan.wordCount, textType, plan.extra, settings.runLabel]);
   const watched = useMemo(() => openWords(progress.sessions), [progress.sessions]);
   const recordedId = useAttemptRecorder(state, kind, modeLabel, { configuration, settings }, watched);
   const moving = useMoving(state);
@@ -84,6 +88,8 @@ export function TypingWorkspace({ kind, heading, plan, setup, summary, tip, keyG
     if (running) setSetupOpen(false);
     return () => { delete document.documentElement.dataset.typing; };
   }, [running]);
+  const finished = useRef(onFinished); finished.current = onFinished;
+  useEffect(() => { if (state.isFinished && !state.isFailed) finished.current?.(); }, [state.isFinished, state.isFailed]);
   const { surprise } = useTheme();
   const fresh = useCallback(() => { restart(); onNewText?.(); if (settings.randomTheme !== 'off') surprise(settings.randomTheme); }, [restart, onNewText, settings.randomTheme, surprise]);
   const again = useCallback(() => { if (settings.keepText) repeat(); else fresh(); }, [settings.keepText, repeat, fresh]);
@@ -96,7 +102,7 @@ export function TypingWorkspace({ kind, heading, plan, setup, summary, tip, keyG
 
   if (state.isFinished) return <Suspense fallback={null}>{state.isFailed
     ? <FailScreen state={state} modeLabel={modeLabel} onRestart={fresh} onRepeat={repeat}/>
-    : <ResultScreen state={state} kind={kind} sessionId={recordedId} modeLabel={modeLabel} summary={summary} source={plan.source} configuration={configuration} onRestart={fresh} onRepeat={repeat} onPractise={onPractise}/>}</Suspense>;
+    : <ResultScreen state={state} kind={kind} sessionId={recordedId} modeLabel={modeLabel} summary={summary} source={plan.source} nextLabel={plan.nextLabel} configuration={configuration} onRestart={fresh} onRepeat={repeat} onPractise={onPractise}/>}</Suspense>;
 
   // With a second horse, the track is as long as that horse can go. Without one it shows how much of the run is done.
   const done = timed ? seconds / plan.duration : typed / total;

@@ -22,7 +22,8 @@ export interface WordState {
 
 export interface EngineState {
   readonly revision: number;
-  readonly keyStats: { key: string; attempts: number; errors: number }[];
+  /** `ms` is the usual time it took to reach the key. It is known once the run is over. */
+  readonly keyStats: { key: string; attempts: number; errors: number; ms?: number }[];
   readonly timeline: TypingSample[];
   readonly keyErrors: { key: string; count: number }[];
   readonly words: WordState[];
@@ -116,6 +117,7 @@ export function analyseKeystrokes(log: readonly KeystrokeRecord[]) {
   const gaps: number[] = [];
   const pairs = new Map<string, { total: number; count: number }>();
   const mixups = new Map<string, Confusion>();
+  const reach = new Map<string, { total: number; count: number }>();
   log.forEach((stroke, index) => {
     if (!stroke.correct && stroke.expected && stroke.key !== stroke.expected) {
       const id = stroke.expected + stroke.key, prior = mixups.get(id);
@@ -126,6 +128,7 @@ export function analyseKeystrokes(log: readonly KeystrokeRecord[]) {
     const gap = stroke.timestamp - previous.timestamp;
     if (gap <= 0 || gap > LONGEST_GAP_MS) return;
     gaps.push(gap);
+    const key = stroke.expected ?? stroke.key, own = reach.get(key) ?? { total: 0, count: 0 }; reach.set(key, { total: own.total + gap, count: own.count + 1 });
     if (previous.key === ' ' || stroke.key === ' ' || previous.key === stroke.key) return;
     const pair = (previous.key + stroke.key).toLowerCase(), prior = pairs.get(pair) ?? { total: 0, count: 0 };
     pairs.set(pair, { total: prior.total + gap, count: prior.count + 1 });
@@ -137,7 +140,7 @@ export function analyseKeystrokes(log: readonly KeystrokeRecord[]) {
     .filter(row => row.count >= 2 && row.ms > typicalGapMs * 1.2)
     .sort((a, b) => b.ms - a.ms)
     .slice(0, 12);
-  return { slowPairs, typicalGapMs, confusions: [...mixups.values()].sort((a, b) => b.count - a.count).slice(0, 20) };
+  return { slowPairs, typicalGapMs, reach: new Map([...reach].map(([key, { total, count }]) => [key, Math.round(total / count)] as const)), confusions: [...mixups.values()].sort((a, b) => b.count - a.count).slice(0, 20) };
 }
 
 /** Finds the words that went wrong and the ones that dragged. */
@@ -365,7 +368,7 @@ export class TypingEngine {
     }
     return {
       revision: this.revision,
-      keyStats: [...this.keyStats].map(([key, value]) => ({ key, ...value })),
+      keyStats: [...this.keyStats].map(([key, value]) => { const ms = this.analysis?.reach.get(key); return { key, ...value, ...(ms ? { ms } : {}) }; }),
       timeline: [...this.timeline],
       keyErrors: [...mistakes].map(([key,count]) => ({key,count})).sort((a,b) => b.count-a.count),
       words: this.words,
@@ -671,7 +674,7 @@ export class TypingEngine {
   }
 
   private sampleWPM(): void {
-    if (!this.startTime) return;
+    if (this.startTime === null) return;
     const now = this.now();
     if (now - this.lastSampleTime >= 1000) {
       const elapsed = now - this.startTime;
@@ -699,7 +702,7 @@ export class TypingEngine {
 
   private checkCompletion(): void {
     // Check time-based completion
-    if (this.duration > 0 && this.startTime) {
+    if (this.duration > 0 && this.startTime !== null) {
       const elapsed = this.now() - this.startTime;
       if (elapsed >= this.duration * 1000) {
         this.finish();
@@ -763,7 +766,7 @@ export class TypingEngine {
   }
 
   private getElapsedMs(): number {
-    if (!this.startTime) return 0;
+    if (this.startTime === null) return 0;
     const end = this.endTime ?? this.now();
     return end - this.startTime;
   }

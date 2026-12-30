@@ -64,5 +64,5 @@ export function Header({ mode, rail, onNavigate, onSearch }: { mode: AppMode; ra
 
 export function Footer() {
   const base = import.meta.env.BASE_URL;
-  return <footer className="app-footer"><span><a href={`${base}privacy`}>Privacy</a><a href={`${base}terms`}>Terms</a><a href={`${base}support`}>Support and feedback</a><a href={`${base}data/ATTRIBUTION.md`} target="_blank" rel="noreferrer">Vocabulary credits</a></span><span className="footer-credit">Developed by <a href="https://github.com/sekhar-dev79" target="_blank" rel="noreferrer">Chandra Sekhar Pinninti</a></span></footer>;
+  return <footer className="app-footer"><span><a href={`${base}privacy`}>Privacy</a><a href={`${base}terms`}>Terms</a><a href={`${base}support`}>Support and feedback</a><a href={`${base}data/ATTRIBUTION.md`} target="_blank" rel="noreferrer">Credits</a></span><span className="footer-credit">Developed by <a href="https://github.com/sekhar-dev79" target="_blank" rel="noreferrer">Chandra Sekhar Pinninti</a></span></footer>;
 }

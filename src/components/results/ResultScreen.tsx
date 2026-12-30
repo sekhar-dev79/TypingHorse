@@ -23,7 +23,7 @@ import { useRestartKeys } from './useRestartKeys';
 
 const showKey = (key: string) => key.length === 1 ? key.toUpperCase() : key;
 
-export function ResultScreen({ state, kind, modeLabel, summary, source, configuration, sessionId, onRestart, onRepeat, onPractise }: { state: EngineState; kind: 'test' | 'practice'; modeLabel: string; summary: string; source?: string; configuration: Record<string, unknown>; sessionId?: string; onRestart: () => void; onRepeat: () => void; onPractise: (focus: DrillFocus) => void }) {
+export function ResultScreen({ state, kind, modeLabel, summary, source, nextLabel, configuration, sessionId, onRestart, onRepeat, onPractise }: { state: EngineState; kind: 'test' | 'practice'; modeLabel: string; summary: string; source?: string; nextLabel?: string; configuration: Record<string, unknown>; sessionId?: string; onRestart: () => void; onRepeat: () => void; onPractise: (focus: DrillFocus) => void }) {
   const card = useRef<HTMLDivElement>(null);
   const { user, progress, notice, pending } = useAccount();
   const { settings } = useSettings();
@@ -76,7 +76,7 @@ export function ResultScreen({ state, kind, modeLabel, summary, source, configur
       <div className="result-brand"><TypingHorseLogo className="w-6 h-6"/> typinghorse.com</div>
     </div>
     <div className="result-actions">
-      <button type="button" className="primary-button" onClick={onRestart}><RotateCcw size={18}/> Next run <kbd>Esc</kbd></button>
+      <button type="button" className="primary-button" onClick={onRestart}><RotateCcw size={18}/> {nextLabel ?? 'Next run'} <kbd>Esc</kbd></button>
       <button type="button" className="secondary-button" onClick={onRepeat}><Repeat size={18}/> Same text again</button>
       <button type="button" className="secondary-button" disabled={exporting} onClick={exportImage}><Download size={18}/> {exporting ? 'Making the picture…' : 'Save as picture'}</button>
       <span className="quiet" role="status">{error || notice || (user ? pending ? 'Saving to your account…' : 'Saved to your account.' : 'Saved in this browser.')}</span>

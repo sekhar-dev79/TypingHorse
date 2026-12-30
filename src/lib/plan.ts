@@ -17,11 +17,17 @@ export interface DayPlan {
 }
 
 const games: { id: GameRoute; title: string; why: string }[] = [
-  { id: 'jump', title: 'Clear Round', why: 'Whole words, one clean go at each' },
+  { id: 'ride', title: 'Wild Ride', why: 'Whole words, one clean go at each' },
   { id: 'garden', title: 'Key Garden', why: 'Grows the letter pairs that slow you down' },
-  { id: 'rhythm', title: 'Rhythm Trail', why: 'Evens out your timing' },
+  { id: 'bullseye', title: 'Bullseye', why: 'Rewards clean typing over quick typing' },
+  { id: 'jump', title: 'Clear Round', why: 'One word for every fence, against the clock' },
+  { id: 'lanterns', title: 'Lantern Lake', why: 'Holds more words in your head' },
   { id: 'proofreader', title: 'Proofreader', why: 'Trains your eye for small mistakes' },
+  { id: 'comet', title: 'Comet Watch', why: 'Gets each word right the first time, under pressure' },
+  { id: 'rhythm', title: 'Rhythm Trail', why: 'Evens out your timing' },
+  { id: 'tower', title: 'Sky Tower', why: 'Every slip leans the tower, so stay clean' },
   { id: 'flashback', title: 'Flashback', why: 'Holds longer phrases in your head' },
+  { id: 'flight', title: 'Ring Flight', why: 'Keeps your hands moving at one steady pace' },
   { id: 'race', title: 'Typing Grand Prix', why: 'Keeps a steady speed under pressure' },
   { id: 'dictation', title: 'Dictation', why: 'Type what you hear, eyes free' },
 ];

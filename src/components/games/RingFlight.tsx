@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
+import { useAccount } from '../../hooks/useAccount';
 import type { Gait } from '../../lib/gaits';
+import { openWords } from '../../lib/mistakes';
 import { SessionReport } from '../results/SessionReport';
 import { Segmented } from '../ui/Segmented';
 import { advanceFlight, flightLevels, flightScore, flightText, newFlight, pressFlight, ringCount, type Flight } from './flightRules';
@@ -15,10 +17,10 @@ function wordGoes({ text, typed, wrongAt }: Flight) {
   return text.split(' ').map(word => { const start = at, end = at + word.length; at = end + 1; return { word: word.replace(/[^\p{L}']/gu, ''), errors: wrongAt.filter(spot => spot >= start && spot < end).length, done: end <= typed }; }).filter(go => go.done && go.word.length > 1);
 }
 export function RingFlight() {
-  const [level, setLevel] = useState<Gait>('trot'), info = flightLevels.find(item => item.id === level)!, game = useGame('Ring Flight', { level }), sound = useGameSound(), { call, shout, hush } = useCall();
-  const world = useRef<FlightWorld | null>(null), flight = useRef<Flight | null>(null), glide = useRef(0), [, repaint] = useState(0), draw = () => repaint(value => value + 1), warned = useRef(false);
+  const { progress } = useAccount(), [level, setLevel] = useState<Gait>('trot'), info = flightLevels.find(item => item.id === level)!, game = useGame('Ring Flight', { level }), sound = useGameSound(), { call, shout, hush } = useCall();
+  const world = useRef<FlightWorld | null>(null), flight = useRef<Flight | null>(null), glide = useRef(0), book = useRef<ReadonlySet<string>>(new Set()), [, repaint] = useState(0), draw = () => repaint(value => value + 1), warned = useRef(false);
   const make = useCallback((look: WorldLook) => new FlightWorld(look), []);
-  function start() { flight.current = newFlight(info, flightText(info.letters)); warned.current = false; world.current?.reset(); hush(); game.start(); }
+  function start() { book.current = openWords(progress.sessions); flight.current = newFlight(info, flightText(info.letters)); warned.current = false; world.current?.reset(); hush(); game.start(); }
   function frame(dt: number) {
     const scene = world.current, run = flight.current; if (!scene) return;
     if (!run || game.phase !== 'playing') { glide.current += dt * 5; scene.view = { typed: glide.current, length: 1e6, height: .6, pace: 1, slip: false, rings: [], splash: false, landed: false }; return; }
@@ -38,7 +40,7 @@ export function RingFlight() {
   if (game.phase === 'finished' && run) {
     const wpm = run.typed / 5 / Math.max(.02, run.seconds / 60), accuracy = run.keys ? (run.keys - run.errors) / run.keys * 100 : 100, gold = run.rings.filter(ring => ring === 'gold').length, goes = wordGoes(run), higher = flightLevels[flightLevels.indexOf(info) + 1];
     return <SessionReport title={run.landed ? gold === run.rings.length ? 'Every ring in gold!' : 'Safely across' : run.over ? 'A wet landing' : 'Flight cut short'} subtitle={`Ring Flight · ${info.label}`}
-      gameData={{ game: 'Ring Flight', outcome: run.over ? 'completed' : 'stopped', passed: run.landed, level, score: flightScore(run), activeSeconds: run.seconds, wpm, accuracy, records: run.rings, ...wordRecord(goes, new Set()) }}
+      gameData={{ game: 'Ring Flight', outcome: run.over ? 'completed' : 'stopped', passed: run.landed, level, score: flightScore(run), activeSeconds: run.seconds, wpm, accuracy, records: run.rings, ...wordRecord(goes, book.current) }}
       metrics={[{ label: 'Score', value: flightScore(run).toLocaleString() }, { label: 'Gold rings', value: `${gold} of ${ringCount(run.text)}` }, { label: 'Speed', value: `${Math.round(wpm)} WPM` }]}
       details={[{ label: 'Accuracy', value: `${accuracy.toFixed(1)}%` }, { label: 'Pace needed to stay up', value: `${Math.round(info.wpm * .82)} words a minute` }, { label: 'Lowest point', value: `${Math.round(run.low * 100)}% of the way up` }, { label: 'Wrong keys', value: run.errors }, { label: 'Time in the air', value: `${run.seconds.toFixed(0)} s` }]}
       actions={<><button className="primary-button" onClick={start}>Fly again</button>{run.landed && accuracy >= 94 && higher && <button className="secondary-button" onClick={() => { setLevel(higher.id); flight.current = null; game.setup(); }}>Try {higher.label.toLowerCase()}</button>}<button className="text-button" onClick={() => { flight.current = null; game.setup(); }}>Change the route</button></>}/>;

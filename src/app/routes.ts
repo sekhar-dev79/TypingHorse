@@ -13,8 +13,8 @@ export const gameNames: Record<GameRoute, string> = {
 export const pageMeta: Record<AppMode, { title: string; description: string }> = {
   today: { title: 'Learn to type, one stride at a time', description: 'A free typing trainer with a short daily plan, a step-by-step course, focused drills, speed tests and games.' },
   learn: { title: 'Learn to type', description: 'A step-by-step touch typing course. One key at a time, with a finger coach and reviews that make it stick.' },
-  practice: { title: 'Practice', description: 'Typing drills built from the keys and letter pairs that slow you down, plus paragraphs, numbers, code or your own text.' },
-  test: { title: 'Typing speed test', description: 'Measure your typing speed and accuracy, then see exactly which keys to work on.' },
+  practice: { title: 'Practice', description: 'Typing drills built from the keys and letter pairs that slow you down, plus learning one letter at a time, typing a whole book, numbers, code or your own text.' },
+  test: { title: 'Typing speed test', description: 'Measure your typing speed and accuracy, watch your run again key by key, then see exactly which keys to work on.' },
   games: { title: 'Typing games', description: 'Nineteen typing games, seven of them in 3D, for speed, accuracy, memory, numbers, symbols and keyboard shortcuts.' },
   activity: { title: 'Your progress', description: 'Your typing speed, accuracy, streak and key map over time.' },
   profile: { title: 'Goals', description: 'Set your typing goals and see where you stand.' },

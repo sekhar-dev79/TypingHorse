@@ -27,7 +27,7 @@ export function activityRow(session: SavedSession): ActivityRow {
   const vocabulary = text(config.vocabulary) || (/^(Simple English|English \d+k)/i.exec(session.mode)?.[1] ?? '');
   const words = /(?:^|·)\s*(\d+) words\b/i.exec(session.mode);
   const time = /(?:^|·)\s*(\d+(?:\.\d+)?)(s|m)\b/i.exec(session.mode);
-  const format = config.testMode === 'words' ? `${config.wordCount} words` : config.testMode === 'time' ? `${config.duration}s` : words ? `${words[1]} words` : time ? `${Number(time[1]) * (time[2] === 'm' ? 60 : 1)}s` : session.kind === 'lesson' ? numeric(data.lessonIndex) === null ? 'Targeted drill' : `Lesson ${Number(data.lessonIndex) + 1}` : '';
+  const format = text(config.format) || (config.testMode === 'words' ? `${config.wordCount} words` : config.testMode === 'time' ? `${config.duration}s` : words ? `${words[1]} words` : time ? `${Number(time[1]) * (time[2] === 'm' ? 60 : 1)}s` : session.kind === 'lesson' ? numeric(data.lessonIndex) === null ? 'Targeted drill' : `Lesson ${Number(data.lessonIndex) + 1}` : '');
   const textType = text(config.textType) || (session.kind === 'lesson' ? 'guided lesson' : isTyping ? /alpha.?numeric/i.test(session.mode) ? 'alphanumeric' : /numbers/i.test(session.mode) ? 'numbers' : /punctuation/i.test(session.mode) ? 'punctuation' : 'words' : '');
   const difficulty = text(config.difficulty) || text(settings.difficulty) || text(data.difficulty);
   const records = Array.isArray(data.records) ? data.records.map(object) : [];
