@@ -51,7 +51,7 @@ export function ResultScreen({ state, kind, modeLabel, summary, configuration, s
       <dl className="result-figures">
         <div><dt>Accuracy</dt><dd>{Math.round(state.accuracy * 10) / 10}%</dd></div>
         <div><dt>Steadiness</dt><dd>{state.consistency}%</dd></div>
-        <div><dt>Time</dt><dd>{seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.floor(seconds / 60)} m ${Math.round(seconds % 60)} s`}</dd></div>
+        <div><dt>Time</dt><dd>{seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.floor(Math.round(seconds) / 60)} min${Math.round(seconds) % 60 ? ` ${Math.round(seconds) % 60} s` : ''}`}</dd></div>
       </dl>
       <GaitScale wpm={state.wpm}/>
       <p className="result-next">{next ? `${gait.label}: ${gait.note.toLowerCase()}. ${next.missing} WPM more and you ${next.gait.label.toLowerCase()}.` : `Gallop: ${gait.note.toLowerCase()}.`}</p>

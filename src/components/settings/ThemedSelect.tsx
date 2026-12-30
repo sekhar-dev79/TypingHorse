@@ -31,8 +31,8 @@ export function ThemedSelect({ label, value, options, onChange, disabled = false
   useEffect(() => { if (open) root.current?.querySelector<HTMLElement>('[role="listbox"]')?.focus(); }, [open]);
   useEffect(() => { if (open) root.current?.querySelector(`[data-option-index="${active}"]`)?.scrollIntoView({block:'nearest'}); }, [active,open]);
   return <div ref={root} className="select-control" data-dropdown-open={open} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false); }}>
-    <button ref={trigger} type="button" className="select-trigger" aria-label={`${label}: ${options[selected]?.label}`} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled} onClick={() => open ? close() : show()} onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {event.preventDefault(); show();} }}>
-      {!hideLabel && <span className="select-label">{label}</span>}<span className="select-value">{options[selected]?.label}</span><ChevronDown size={18} aria-hidden="true"/>
+    <button ref={trigger} type="button" className="select-trigger" aria-label={hideLabel ? `${label}: ${options[selected]?.label}` : undefined} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined} disabled={disabled} onClick={() => open ? close() : show()} onKeyDown={event => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {event.preventDefault(); show();} }}>
+      {!hideLabel && <><span className="select-label">{label}</span> </>}<span className="select-value">{options[selected]?.label}</span><ChevronDown size={18} aria-hidden="true"/>
     </button>
     {open && <div id={id} role="listbox" tabIndex={-1} aria-label={label} aria-activedescendant={`${id}-${active}`} className="select-menu" onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); }

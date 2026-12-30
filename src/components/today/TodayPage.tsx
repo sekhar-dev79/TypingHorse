@@ -84,7 +84,7 @@ function Dashboard({ onNavigate, onGame, onPractise }: Props) {
       <ol className="plan">{plan.steps.map((step, index) => <li key={step.id} data-done={step.done} data-next={step === upNext || undefined}>
         <span className="plan-mark" aria-hidden="true">{step.done ? <Check size={22}/> : index + 1}</span>
         <div><h2>{step.title}</h2><p>{step.detail}</p></div>
-        <button type="button" className={step === upNext ? 'primary-button' : 'secondary-button'} onClick={() => open(step)} aria-label={`${step.done ? 'Do again' : 'Start'}: ${step.title}`}>{step.done ? 'Again' : 'Start'}<small>{step.minutes} min</small></button>
+        <button type="button" className={step === upNext ? 'primary-button' : 'secondary-button'} onClick={() => open(step)}>{step.done ? 'Again' : 'Start'} <small>{step.minutes} min</small><span className="visually-hidden">, {step.title}</span></button>
       </li>)}</ol>
       <aside className="sheet today-goal">
         <h2>Today</h2>

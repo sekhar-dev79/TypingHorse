@@ -88,6 +88,6 @@ function Part({ part, current, mastered, placed, next, gated, canOpen, onOpen, o
 function LessonKeys({ lessons, mastered, next, canOpen, onOpen }: { lessons: number[]; mastered: number[]; next?: number; canOpen: (index: number) => boolean; onOpen: (index: number) => void }) {
   return <ol className="lesson-keys">{lessons.map(index => {
     const lesson = curriculum[index]!, key = newKey(lesson), done = mastered.includes(index), open = canOpen(index);
-    return <li key={index}><button type="button" className="lesson-key" data-letter={key ? true : undefined} data-state={index === next ? 'next' : done ? 'done' : open ? 'open' : 'locked'} disabled={!open} onClick={() => onOpen(index)} aria-label={`${lesson.title}${done ? ', done' : index === next ? ', next lesson' : open ? '' : ', locked'}`} title={key ? lesson.title : undefined}>{key ? keyLabel(key) : lesson.title}{done && !key ? <Check size={16}/> : !open && !key ? <Lock size={14}/> : null}</button></li>;
+    return <li key={index}><button type="button" className="lesson-key" data-letter={key ? true : undefined} data-state={index === next ? 'next' : done ? 'done' : open ? 'open' : 'locked'} disabled={!open} onClick={() => onOpen(index)} aria-label={`${key ? `${keyLabel(key)}, ` : ''}${lesson.title}${done ? ', done' : index === next ? ', next lesson' : open ? '' : ', locked'}`} title={key ? lesson.title : undefined}>{key ? keyLabel(key) : lesson.title}{done && !key ? <Check size={16}/> : !open && !key ? <Lock size={14}/> : null}</button></li>;
   })}</ol>;
 }

@@ -50,7 +50,7 @@ export function Keyboard({ label, next, learned, heat, minimum = 1, echo = false
         'data-word': cap.label.length > 1 || undefined, 'data-picked': picked === cap.id || undefined,
       };
       const face = <>{cap.top && <small>{cap.top}</small>}<span>{cap.label}</span></>;
-      return onPick ? <button type="button" key={cap.id} {...attributes} aria-label={`${keyLabel(cap.id)}, ${fingerFor(cap.id).toLowerCase()}`} aria-pressed={picked === cap.id} onClick={() => onPick(cap.id)}>{face}</button> : <span key={cap.id} {...attributes}>{face}</span>;
+      return onPick ? <button type="button" key={cap.id} {...attributes} aria-label={`${cap.label.length > 1 ? cap.label : keyLabel(cap.id)}, ${fingerFor(cap.id).toLowerCase()}`} aria-pressed={picked === cap.id} onClick={() => onPick(cap.id)}>{face}</button> : <span key={cap.id} {...attributes}>{face}</span>;
     })}</div>)}
   </div>;
 }

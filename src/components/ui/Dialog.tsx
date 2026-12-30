@@ -23,7 +23,7 @@ export function Dialog({ title, description, wide = false, onClose, children }: 
       if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }}>
-      <header className="dialog-heading"><div><h2 id={id}>{title}</h2>{description && <p>{description}</p>}</div><button type="button" className="icon-button" aria-label="Close" onClick={() => close.current()}><X size={22}/></button></header>
+      <div className="dialog-heading"><div><h2 id={id}>{title}</h2>{description && <p>{description}</p>}</div><button type="button" className="icon-button" aria-label="Close" onClick={() => close.current()}><X size={22}/></button></div>
       <div className="dialog-body">{children}</div>
     </section>
   </div>;

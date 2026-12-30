@@ -39,7 +39,7 @@ export function AccountPanel({ onActivity, onProfile }: { onActivity: () => void
   }
   const title = user ? `Hello, ${user.user_metadata.username ?? 'typist'}` : signup ? 'Create an account' : supabase ? 'Sign in' : 'Your progress';
   return <>
-    <button type="button" className="rail-control account-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={user ? 'Open account' : 'Sign in'}><UserRound/><span>{user?.user_metadata.username ?? (supabase ? 'Sign in' : 'Account')}</span></button>
+    <button type="button" className="rail-control account-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog"><UserRound/><span>{user?.user_metadata.username ?? (supabase ? 'Sign in' : 'Account')}</span></button>
     {open && <Dialog title={title} description={user ? undefined : supabase ? 'Keep your progress on every device you type on.' : undefined} onClose={close}>
       {user ? <>
         <div className="account-summary"><div><strong>{progress.lessons.length}</strong><span>lessons passed</span></div><div><strong>{progress.sessions.length}</strong><span>runs saved</span></div></div>

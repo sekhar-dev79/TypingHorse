@@ -18,7 +18,7 @@ export function ProgressOverview({ rows, lessons }: { rows: ActivityRow[]; lesso
     ['Time typed', timeLabel(seconds), `${rows.length} ${rows.length === 1 ? 'run' : 'runs'}`],
     ['Days in a row', String(habit.current), `Longest: ${habit.longest}`],
     ['Best speed', best === null ? '–' : `${Math.round(best)} WPM`, best === null ? 'Take a test to set it' : 'Tests and practice'],
-    ['Lessons passed', String(passed), `of ${coreLessons.length} in the course`],
+    ['Lessons passed', String(lessons.length), `${passed} of ${coreLessons.length} in the course`],
   ];
   return <div className="progress-overview">
     <dl className="progress-figures">{figures.map(([label, value, note]) => <div key={label}><dt>{label}</dt><dd>{value}<small>{note}</small></dd></div>)}</dl>
