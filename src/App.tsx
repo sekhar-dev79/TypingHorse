@@ -19,6 +19,7 @@ const ActivityPage = lazy(() => import('./components/account/ActivityPage'));
 const ProfilePage = lazy(() => import('./components/account/ProfilePage'));
 const SettingsPage = lazy(() => import('./components/settings/SettingsPanel').then(module => ({ default: module.SettingsPage })));
 const FindWindow = lazy(() => import('./components/layout/FindWindow').then(module => ({ default: module.FindWindow })));
+const LeaderboardsPage = lazy(() => import('./components/leaderboards/LeaderboardsPage'));
 const GuidesPage = lazy(() => import('./components/guides/GuidesPage'));
 const LegalPage = lazy(() => import('./components/legal/LegalPages').then(module => ({ default: module.LegalPage })));
 
@@ -91,6 +92,7 @@ export default function App() {
             {mode === 'practice' && <TypingPractice key={visit} focus={drill} onPractise={practise}/>}
             {mode === 'test' && <TypingTest key={visit} detail={detail} onPractise={practise}/>}
             {mode === 'games' && <TypingGames activeGame={game} onGameSelect={navigateGame} onLibrary={leaveGame}/>}
+            {mode === 'leaderboards' && <LeaderboardsPage/>}
             {mode === 'guides' && <GuidesPage slug={detail}/>}
             {mode === 'activity' && <ActivityPage onProfile={() => navigate('profile')} onPractise={practise}/>}
             {mode === 'profile' && <ProfilePage onActivity={() => navigate('activity')} onLearn={() => navigate('learn')}/>}

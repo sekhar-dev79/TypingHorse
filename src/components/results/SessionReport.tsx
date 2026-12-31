@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { AppLink } from '../../app/AppLink';
+import { boardForRun } from '../../data/boards';
 import { useAccount } from '../../hooks/useAccount';
 import { Horse } from '../brand/Horse';
 
@@ -17,6 +19,7 @@ export function SessionReport({ title, subtitle, metrics, details, children, act
   const score = gameData?.score;
   const best = useMemo(() => progress.sessions.reduce((top, row) => row.kind === 'game' && row.mode === subtitle && row.id !== session.current?.id && typeof row.data.score === 'number' ? Math.max(top, row.data.score) : top, 0), [progress.sessions, subtitle]);
   const record = typeof score === 'number' && best > 0 && score > best;
+  const board = gameData ? boardForRun('game', subtitle) : undefined;
   const good = gameData?.outcome === 'completed' && gameData.passed !== false;
   return <section data-session-result className="result game-result">
     <div className="result-card">
@@ -28,6 +31,7 @@ export function SessionReport({ title, subtitle, metrics, details, children, act
       <Horse gait={good ? 'gallop' : 'walk'} moving={good} className="result-horse"/>
       {actions && <div className="result-actions report-actions" ref={actionRow}>{actions}</div>}
     </div>
+    {board && <p><AppLink className="text-button" to={`leaderboards#${board.id}/week`}>See the leaderboard for this game</AppLink></p>}
     {children}
     <details className="sheet"><summary>All the numbers</summary><dl className="measure-list">{details.map(detail => <div key={detail.label}><dt>{detail.label}</dt><dd>{detail.value}{detail.note && <small> {detail.note}</small>}</dd></div>)}</dl></details>
   </section>;
