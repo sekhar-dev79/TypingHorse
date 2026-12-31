@@ -48,7 +48,7 @@ export function pageInfo(mode: AppMode, game: GameRoute | null = null, detail: s
   if (mode === 'games' && game) return { path: `/games/${game}`, title: `${gameNames[game]}, a free typing game`, description: gameNotes[game], found: true, image: pictured.includes(game) ? game : 'games' };
   const length = mode === 'test' ? testLengthFor(detail) : null, guide = mode === 'guides' ? guides.find(row => row.slug === detail) : undefined;
   if (length) return { path: `/test/${length.slug}`, title: length.title, description: length.description, found: true, image: 'test' };
-  if (mode === 'test' && detail === 'daily') return { path: '/test/daily', title: 'Daily typing test', description: 'One short text a day, the same for everyone. Type it, then share your result.', found: true, image: 'test' };
+  if (mode === 'test' && detail === 'daily') return { path: '/test/daily', title: 'Daily typing test', description: 'One short text a day, the same for everyone. Type it, compare on the leaderboard and share your result.', found: true, image: 'test' };
   if (guide) return { path: `/guides/${guide.slug}`, title: guide.title, description: guide.summary, found: true, image: 'learn', guide };
   const page = modes[mode];
   return { path: mode === 'today' ? '/' : `/${mode}`, title: page.title, description: page.description, found: !page.hidden, image: page.image ?? 'home' };

@@ -1,8 +1,11 @@
 import { ChartNoAxesColumn, LogOut, Target, UserRound } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useAccount } from '../../hooks/useAccount';
 import { strongPassword, supabase, usernameEmail, validUsername } from '../../lib/supabase';
 import { Dialog } from '../ui/Dialog';
+
+/** Opens the sign-in window from anywhere. */
+export const askToSignIn = () => window.dispatchEvent(new Event('th-sign-in'));
 
 export function AccountPanel({ onActivity, onProfile }: { onActivity: () => void; onProfile: () => void }) {
   const { user, progress, loading, notice, pending, retrySync, guestSessions, importGuest, clearGuest } = useAccount();
@@ -12,6 +15,7 @@ export function AccountPanel({ onActivity, onProfile }: { onActivity: () => void
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  useEffect(() => { const show = () => setOpen(true); window.addEventListener('th-sign-in', show); return () => window.removeEventListener('th-sign-in', show); }, []);
   const close = () => { setOpen(false); setPassword(''); setError(''); };
   async function submit(event: FormEvent) {
     event.preventDefault(); setError('');
