@@ -10,7 +10,7 @@ Without an account, the latest 200 runs, passed lessons and goals are kept in th
 
 If saving fails, runs wait in the browser and are sent again when the connection returns, every 15 seconds, or with **Try uploading again** in the account window. This queue is not a backup: clearing the browser's storage before it is sent loses those runs. Someone who signs out has to sign in again in the same browser to send them. Data stays until you delete it or the project reaches its limits.
 
-Passwords are managed and hashed by Supabase Auth, not stored in your app's profile or session tables. Row Level Security policies restrict access to each user's rows. Scores are self-reported by the client, so they are not suitable for a trusted competitive leaderboard.
+Passwords are managed and hashed by Supabase Auth, not stored in your app's profile or session tables. Row Level Security policies restrict access to each user's rows. Scores in these tables are self-reported by the client. The optional leaderboards check each run on the server (see section 4), which stops impossible results but not a patient cheat.
 
 ## 1. Create and configure a Supabase project
 
@@ -47,6 +47,7 @@ Passwords are managed and hashed by Supabase Auth, not stored in your app's prof
 
 - **Visitors:** in the Vercel project, open **Analytics** and enable **Web Analytics**, then deploy once more. Visits show per page, so `/games/ride` counts the people who opened Wild Ride.
 - **Faults:** run `supabase/error-reports.sql` in the Supabase SQL editor. The last line of that file is the query that lists the reports. Without the table the app works as usual and sends nothing useful.
+- **Leaderboards:** run `supabase/leaderboards.sql` in the SQL editor. Until then the site simply shows no leaderboard. Its last lines show how to hide someone with a rude name. The script knows the text of each day until the end of 2029. After changing `src/data/passages.ts` or `src/lib/daily.ts`, run `npm test -- --write-rides` and run the script again.
 - **Google:** add `typinghorse.com` at https://search.google.com/search-console, confirm it with the DNS record it gives you, and submit `https://www.typinghorse.com/sitemap.xml`.
 
 Vercel's free Hobby plan is for personal, non-commercial use. Its terms and usage limits can change.

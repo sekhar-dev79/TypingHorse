@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 
 /** Pure modules checked here. verify.mjs turns them into JavaScript first. */
@@ -8,7 +9,7 @@ function seeded(seed) { let state = seed; return () => { state = (state * 16807)
 const day = 86_400_000;
 
 export async function verifyFeatures(load) {
-  await verifyReplay(load); await verifyMistakes(load); await verifySettings(load); await verifyOwnTheme(load); await verifyPractice(load); await verifyRide(load); await verifyComet(load); await verifyBow(load); await verifyTower(load); await verifyFlight(load); await verifyLake(load); await verifyPages(load); await verifyFaults(load);
+  await verifyReplay(load); await verifyMistakes(load); await verifySettings(load); await verifyOwnTheme(load); await verifyPractice(load); await verifyRide(load); await verifyComet(load); await verifyBow(load); await verifyTower(load); await verifyFlight(load); await verifyLake(load); await verifyPages(load); await verifyFaults(load); await verifyRideTexts(load);
 }
 
 /** Every address has its own words for search engines, and every link in a guide leads somewhere. */
@@ -23,6 +24,14 @@ async function verifyPages(load) {
   }
   for (const guide of guides) assert.ok(paths.has(`/${guide.action.to}`), `${guide.slug} leads nowhere`);
   assert.deepEqual(pages.filter(page => !page.found).map(page => page.path), ['/activity', '/profile', '/settings']);
+}
+
+/** The database knows the text of every day. If the texts here change, its list has to change with them. */
+async function verifyRideTexts(load) {
+  const { dailyRide } = await load('lib/daily'), file = 'supabase/leaderboards.sql', sql = await fs.readFile(file, 'utf8');
+  const marks = Array.from({ length: 1098 }, (_, index) => createHash('md5').update(dailyRide(new Date(2026, 11, 30 + index, 12)).words.join(' ')).digest('hex').slice(0, 8)).join('');
+  if (process.argv.includes('--write-rides')) { await fs.writeFile(file, sql.replace(/select '[0-9a-f]*' as list/, `select '${marks}' as list`)); return; }
+  assert.ok(sql.includes(`select '${marks}' as list`), 'The daily texts changed. Run "npm test -- --write-rides", then run supabase/leaderboards.sql again.');
 }
 
 async function verifyFaults(load) {

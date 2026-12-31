@@ -14,6 +14,7 @@ import { TypingWorkspace } from '../typing/TypingWorkspace';
 import { Segmented } from '../ui/Segmented';
 import { testLengthFor } from '../../app/pages';
 import { TestLinks } from '../guides/GuidesPage';
+import { RideBoard } from '../results/RideBoard';
 import { FreeWriting } from './FreeWriting';
 
 const everyday = 'Everyday', work = 'At work', hard = 'Awkward on purpose';
@@ -77,11 +78,13 @@ export default function TypingTest({ onPractise, detail = null }: { onPractise: 
   const shelf = useMemo(() => library.filter(row => sizes[size](row.words.length)), [size]), chosen = shelf[passage % shelf.length]!;
   useEffect(() => setPassage(Math.floor(Math.random() * shelf.length)), [shelf]);
   const finish = useCallback((words: string[]) => {
+    // The daily ride is the same for everyone, whatever they have chosen.
+    if (kind === 'daily') return words;
     let text = words;
     if (britishSpelling) text = text.map(britishWord);
     if (plainLetters) text = text.map(withoutAccents);
     return twistText(text, inUse);
-  }, [britishSpelling, plainLetters, twistKey]);
+  }, [kind, britishSpelling, plainLetters, twistKey]);
   const reads = kind === 'passage' ? chosen.words : kind === 'daily' ? ride.words : own.text ? own.text.split(' ') : emptyOwnText;
   const generate = useCallback((count: number) => finish(kind === 'time' || kind === 'words' ? generateByType(textType, count, pool) : reads), [finish, kind, textType, pool, reads]);
   // Asking for a new run in passage mode brings a new passage.
@@ -115,5 +118,5 @@ export default function TypingTest({ onPractise, detail = null }: { onPractise: 
   if (kind === 'free') return <FreeWriting setup={setup} summary={summary}/>;
   return <><TypingWorkspace kind="test" onPractise={onPractise} heading={heading} summary={summary} setup={setup} onNewText={kind === 'passage' ? nextPassage : undefined}
     plan={{ testMode: timed ? 'time' : 'words', duration, wordCount: measured ? wordCount : reads.length, vocabulary: words, twists: inUse, language: measured && usesVocabulary(textType) ? vocabulary.language : 'en', source: kind === 'passage' ? chosen.source : kind === 'daily' ? ride.title : undefined, generate, ...plan,
-      resetKey: [kind, timed ? duration : '', kind === 'words' ? wordCount : '', measured ? textType : '', measured && usesVocabulary(textType) ? vocabulary.level + vocabulary.ready : '', kind === 'passage' ? chosen.source : '', kind === 'own' ? own.text : '', twistKey, plainLetters, britishSpelling].join('|') }}/>{own.editor}{onAsked && <section className="test-about" aria-labelledby="about-test"><h2 id="about-test">About the {asked.title}</h2>{asked.about.map(text => <p key={text}>{text}</p>)}<h2>Other lengths</h2><TestLinks except={asked.slug}/></section>}</>;
+      resetKey: [kind, timed ? duration : '', kind === 'words' ? wordCount : '', measured ? textType : '', measured && usesVocabulary(textType) ? vocabulary.level + vocabulary.ready : '', kind === 'passage' ? chosen.source : '', kind === 'own' ? own.text : '', twistKey, plainLetters, britishSpelling].join('|') }}/>{kind === 'daily' && <RideBoard day={ride.day}/>}{own.editor}{onAsked && <section className="test-about" aria-labelledby="about-test"><h2 id="about-test">About the {asked.title}</h2>{asked.about.map(text => <p key={text}>{text}</p>)}<h2>Other lengths</h2><TestLinks except={asked.slug}/></section>}</>;
 }
