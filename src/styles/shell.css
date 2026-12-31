@@ -61,6 +61,8 @@
 @media (min-width: 721px) and (max-height: 830px) { .app-shell[data-rail='slim'] { .main-nav a, .rail-control { min-height: 42px; padding: 6px 2px; gap: 2px; } .app-header { gap: 9px; padding-block: 10px 8px; } .brand svg { width: 36px; height: 36px; } .header-controls { padding-top: 8px; gap: 0; } .main-nav { gap: 2px; } } }
 @media (min-width: 721px) and (max-height: 700px) { .app-shell[data-rail='slim'] { .main-nav svg, .rail-control svg { width: 19px; height: 19px; } .main-nav a, .rail-control { min-height: 38px; font-size: .78rem; padding: 4px 2px; } } }
 
+@media (min-width: 721px) and (max-height: 760px) { .app-shell:not([data-rail='slim']) { .app-header { gap: 12px; padding-block: 12px 8px; } .main-nav { gap: 2px; } .main-nav a, .rail-control { min-height: 38px; padding-block: 5px; } .header-controls { gap: 0; padding-top: 8px; } } }
+
 @media (max-width: 720px) {
   .app-shell { display: block; }
   .app-header { position: sticky; height: 60px; flex-direction: row; justify-content: space-between; gap: 6px; padding: 0 10px 0 14px; overflow: visible; }
@@ -82,5 +84,7 @@
   [data-typing='true'] .main-nav { visibility: hidden; }
 }
 @media (max-width: 480px) { .find-button { display: none; } }
+@media (max-width: 430px) { .app-header { padding-inline: 12px 6px; } .brand { gap: 7px; } .brand-name { font-size: 1rem; } .rail-control { width: 38px; } }
 @media (max-width: 370px) { .app-header { padding-inline: 8px 4px; } .brand { gap: 7px; } .brand svg { width: 32px; height: 32px; } .brand-name { font-size: .97rem; } .rail-control { width: 37px; } }
+@media (max-width: 345px) { .brand-name { display: none; } }
 @media print { .app-header, .app-footer { display: none; } .app-shell { display: block; } }

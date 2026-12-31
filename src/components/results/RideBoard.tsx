@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AppLink } from '../../app/AppLink';
 import { speedIn, unitLabel, useSettings } from '../../core/settingsStore';
 import { useAccount } from '../../hooks/useAccount';
 import { BOARD_CHANGED, enterRide, joinBoard, NoBoards, readBoard, type Board, type BoardPeriod, type RideRun } from '../../lib/leaders';
@@ -50,10 +51,11 @@ export function RideBoard({ day, run }: { day: string; run?: RideRun }) {
       <Segmented label="Leaderboard for" value={period} onChange={next => { setPeriod(next); setBoard(null); }} options={[{ value: 'day', label: 'Today' }, { value: 'week', label: 'This week' }]}/></div>
     {board && trouble !== 'offline' && <div className="board-foot">
       {!user ? <><p>Sign in to put your rides on the board.</p><button type="button" className="secondary-button" onClick={askToSignIn}>Sign in</button></>
-        : !board.joined ? <><p>Join, and everyone can see your username, speed and accuracy here. You can leave whenever you like.</p><button type="button" className="primary-button" disabled={busy} onClick={() => void change(true)}>Join the leaderboard</button></>
-        : leaving ? <><p>Leave and remove all your results from the leaderboard? Your own progress stays.</p><button type="button" className="secondary-button" disabled={busy} onClick={() => void change(false)}>Leave</button><button type="button" className="text-button" onClick={() => setLeaving(false)}>Stay</button></>
-        : <><p>{mine ? `You are number ${mine.place} of ${board.riders} ${week ? 'this week' : 'today'}.` : 'You have joined. Finish the daily ride to get a place.'}</p><button type="button" className="text-button" onClick={() => setLeaving(true)}>Leave the leaderboard</button></>}
+        : !board.joined ? <><p>Join, and everyone can see your username and your best results on every leaderboard, earlier ones too. You can leave whenever you like.</p><button type="button" className="primary-button" disabled={busy} onClick={() => void change(true)}>Join the leaderboards</button></>
+        : leaving ? <><p>Leave and remove all your results from every leaderboard? Your own progress stays.</p><button type="button" className="secondary-button" disabled={busy} onClick={() => void change(false)}>Leave</button><button type="button" className="text-button" onClick={() => setLeaving(false)}>Stay</button></>
+        : <><p>{mine ? `You are number ${mine.place} of ${board.riders} ${week ? 'this week' : 'today'}.` : 'You have joined. Finish the daily ride to get a place.'}</p><button type="button" className="text-button" onClick={() => setLeaving(true)}>Leave the leaderboards</button></>}
     </div>}
+    <p><AppLink className="text-button" to="leaderboards">All leaderboards</AppLink></p>
     <p className="board-note" role="status">{note}</p>
     {trouble === 'offline' ? <p className="quiet" role="status">The leaderboard could not load. <button type="button" className="text-button" onClick={() => { setTrouble('none'); setTurn(value => value + 1); }}>Try again</button></p>
       : !board ? <p className="quiet" role="status">Opening the leaderboard\u2026</p>

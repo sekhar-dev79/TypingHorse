@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 
 /** Pure modules checked here. verify.mjs turns them into JavaScript first. */
-export const featureFiles = ['app/routes', 'app/pages', 'data/guides', 'lib/faults', 'lib/letters', 'lib/books', 'components/games/gameWords', 'components/games/rideRules', 'components/games/cometRules', 'components/games/bowRules', 'components/games/towerRules', 'components/games/flightRules', 'components/games/lanternRules'];
+export const featureFiles = ['data/boards', 'app/routes', 'app/pages', 'data/guides', 'lib/faults', 'lib/letters', 'lib/books', 'components/games/gameWords', 'components/games/rideRules', 'components/games/cometRules', 'components/games/bowRules', 'components/games/towerRules', 'components/games/flightRules', 'components/games/lanternRules'];
 /** The same "random" numbers every time, so a failure can be looked at again. */
 function seeded(seed) { let state = seed; return () => { state = (state * 16807) % 2147483647; return state / 2147483647; }; }
 const day = 86_400_000;
 
 export async function verifyFeatures(load) {
-  await verifyReplay(load); await verifyMistakes(load); await verifySettings(load); await verifyOwnTheme(load); await verifyPractice(load); await verifyRide(load); await verifyComet(load); await verifyBow(load); await verifyTower(load); await verifyFlight(load); await verifyLake(load); await verifyPages(load); await verifyFaults(load); await verifyRideTexts(load);
+  await verifyReplay(load); await verifyMistakes(load); await verifySettings(load); await verifyOwnTheme(load); await verifyPractice(load); await verifyRide(load); await verifyComet(load); await verifyBow(load); await verifyTower(load); await verifyFlight(load); await verifyLake(load); await verifyPages(load); await verifyFaults(load); await verifyRideTexts(load); await verifyBoards(load);
 }
 
 /** Every address has its own words for search engines, and every link in a guide leads somewhere. */
@@ -32,6 +32,19 @@ async function verifyRideTexts(load) {
   const marks = Array.from({ length: 1098 }, (_, index) => createHash('md5').update(dailyRide(new Date(2026, 11, 30 + index, 12)).words.join(' ')).digest('hex').slice(0, 8)).join('');
   if (process.argv.includes('--write-rides')) { await fs.writeFile(file, sql.replace(/select '[0-9a-f]*' as list/, `select '${marks}' as list`)); return; }
   assert.ok(sql.includes(`select '${marks}' as list`), 'The daily texts changed. Run "npm test -- --write-rides", then run supabase/leaderboards.sql again.');
+}
+
+/** The database knows every board and the everyday words of the speed tests. */
+async function verifyBoards(load) {
+  const { boards, boardForRun } = await load('data/boards'), { WORD_LIST } = await load('data/words'), { gameRoutes } = await load('app/routes'), file = 'supabase/leaderboards.sql', sql = await fs.readFile(file, 'utf8');
+  assert.equal(new Set(boards.map(board => board.id)).size, boards.length); assert.equal(new Set(boards.map(board => board.mode || board.id)).size, boards.length);
+  for (const game of gameRoutes) assert.ok(boards.some(board => board.group === game), `${game} has no board`);
+  assert.equal(boardForRun('test', 'Simple English \u00b7 60s').id, 'test-60'); assert.equal(boardForRun('practice', 'Simple English \u00b7 60s'), undefined); assert.equal(boardForRun('test', 'Simple English \u00b7 60s \u00b7 numbers'), undefined);
+  assert.equal(boardForRun('game', 'Wild Ride \u00b7 Meadow').id, 'ride-trot'); assert.equal(boardForRun('game', 'Typing Grand Prix \u00b7 Anyone \u00b7 25 words').id, 'race'); assert.equal(boardForRun('game', 'Key Garden').id, 'garden');
+  const text = value => `'${value.replaceAll("'", "''")}'`, kind = board => board.group === 'tests' ? 'test' : board.mode ? 'game' : 'none';
+  const list = `-- boards:start\ninsert into public.boards(id, kind, unit, mode, most, per_second, accuracy) values\n${boards.map(board => `  (${text(board.id)}, '${kind(board)}', '${board.unit}', ${text(board.mode)}, ${board.most}, ${board.perSecond}, ${board.accuracy})`).join(',\n')}\non conflict (id) do update set kind = excluded.kind, unit = excluded.unit, mode = excluded.mode, most = excluded.most, per_second = excluded.per_second, accuracy = excluded.accuracy;\ninsert into public.board_words(word) select unnest(string_to_array(${text(WORD_LIST.slice(0, 200).join(' '))}, ' ')) on conflict do nothing;\n-- boards:end`;
+  if (process.argv.includes('--write-boards')) { await fs.writeFile(file, sql.replace(/-- boards:start[\s\S]*-- boards:end/, () => list)); return; }
+  assert.ok(sql.includes(list), 'The boards changed. Run "npm test -- --write-boards", then run supabase/leaderboards.sql again.');
 }
 
 async function verifyFaults(load) {

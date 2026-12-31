@@ -4,6 +4,11 @@ import { supabase } from './supabase';
 export type BoardPeriod = 'day' | 'week';
 export interface BoardRow { place: number; name: string; /** Words a minute, or for a week the best speeds of its days added up. */ score: number; accuracy: number; days: number; me: boolean }
 export interface Board { joined: boolean; riders: number; rows: BoardRow[]; mine: BoardRow | null }
+export type PagePeriod = BoardPeriod | 'all';
+export interface PageRow { place: number; name: string; score: number; accuracy: number | null; days: number; day: string; me: boolean }
+export interface PageBoard { joined: boolean; riders: number; rows: PageRow[]; mine: PageRow | null }
+export interface Leader { board: string; name: string; score: number; riders: number; mine: number | null }
+export const PAGE_ROWS = 50;
 export interface RideRun { id: string; day: string; state: Pick<EngineState, 'replay' | 'correctChars' | 'accuracy'> }
 
 /** The database has no leaderboards yet, so nothing about them is shown. */
@@ -14,6 +19,8 @@ async function ask<T>(name: string, values: Record<string, unknown>): Promise<T>
   if (error) throw error.code === 'PGRST202' || error.code === '42883' ? new NoBoards() : new Error(error.message);
   return data as T;
 }
+export const readLeaderboard = (board: string, period: PagePeriod, day: string, from: number) => ask<PageBoard>('leaderboard', { p_board: board, p_period: period, p_day: day, p_from: from });
+export const readLeaders = (period: PagePeriod, day: string) => ask<{ joined: boolean; boards: Leader[] }>('leaders', { p_period: period, p_day: day });
 export const readBoard = (period: BoardPeriod, day: string) => ask<Board>('ride_board', { p_period: period, p_day: day });
 
 const reasons: Record<string, string> = {

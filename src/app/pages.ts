@@ -26,6 +26,7 @@ const modes: Record<AppMode, { title: string; description: string; hidden?: true
   practice: { title: 'Typing practice for your weak keys', description: 'Free typing drills built from the keys, letter pairs and words that slow you down. Also books, numbers, code and your own text.' },
   test: { title: 'Free typing speed test', description: 'Measure your typing speed and accuracy, watch your run again key by key, and see which keys to work on.', image: 'test' },
   games: { title: 'Free typing games', description: 'Nineteen free typing games, seven of them in 3D, for speed, accuracy, memory, numbers, symbols and keyboard shortcuts.', image: 'games' },
+  leaderboards: { title: 'Typing leaderboards', description: 'See who types fastest today, this week and of all time, in every speed test and all nineteen typing games.', image: 'race' },
   guides: { title: 'Typing guides', description: 'Short answers about typing: a good speed, finger placement, typing faster, learning touch typing and typing for kids.', image: 'learn' },
   activity: { title: 'Your progress', description: 'Your typing speed, accuracy, streak and key map over time.', hidden: true },
   profile: { title: 'Goals', description: 'Set your typing goals and see where you stand.', hidden: true },

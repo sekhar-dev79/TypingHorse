@@ -11,7 +11,7 @@ import { layoutChoices } from '../typing/ScreenTools';
 import { Dialog } from '../ui/Dialog';
 
 interface Entry { id: string; label: string; kind: string; now?: string; find?: string; on?: boolean; /** A list to pick from next. */ next?: () => Entry[]; run?: () => void; preview?: () => void }
-const pages: [AppMode, string, string][] = [['test', 'Speed test', 'type start run'], ['practice', 'Practice', 'drill weak keys mistakes'], ['learn', 'Course', 'learn lessons touch typing'], ['games', 'All games', 'play'], ['activity', 'Progress', 'history results statistics key map'], ['today', 'Today', 'home plan goal'], ['settings', 'All settings', 'options'], ['profile', 'Goals', 'profile target'], ['support', 'Support and feedback', 'help contact']];
+const pages: [AppMode, string, string][] = [['test', 'Speed test', 'type start run'], ['practice', 'Practice', 'drill weak keys mistakes'], ['learn', 'Course', 'learn lessons touch typing'], ['games', 'All games', 'play'], ['leaderboards', 'Leaderboards', 'ranks places scores best riders'], ['activity', 'Progress', 'history results statistics key map'], ['today', 'Today', 'home plan goal'], ['settings', 'All settings', 'options'], ['profile', 'Goals', 'profile target'], ['support', 'Support and feedback', 'help contact']];
 const words = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
 /** Names that begin with what was typed come first, then names that hold it, then other words for the same thing. */
 function rank(entry: Entry, query: string): number {

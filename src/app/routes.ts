@@ -1,5 +1,5 @@
-export type AppMode = 'today' | 'learn' | 'practice' | 'test' | 'games' | 'guides' | 'activity' | 'profile' | 'settings' | 'privacy' | 'terms' | 'support';
-export const appModes: AppMode[] = ['today', 'learn', 'practice', 'test', 'games', 'guides', 'activity', 'profile', 'settings', 'privacy', 'terms', 'support'];
+export type AppMode = 'today' | 'learn' | 'practice' | 'test' | 'games' | 'leaderboards' | 'guides' | 'activity' | 'profile' | 'settings' | 'privacy' | 'terms' | 'support';
+export const appModes: AppMode[] = ['today', 'learn', 'practice', 'test', 'games', 'leaderboards', 'guides', 'activity', 'profile', 'settings', 'privacy', 'terms', 'support'];
 
 export const gameRoutes = ['ride', 'comet', 'bullseye', 'tower', 'flight', 'lanterns', 'reflex', 'race', 'kingdom', 'jump', 'rhythm', 'proofreader', 'vault', 'garden', 'dispatch', 'flashback', 'dictation', 'checkout', 'shortcuts'] as const;
 export type GameRoute = typeof gameRoutes[number];

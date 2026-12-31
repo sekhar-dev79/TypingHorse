@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from 'react';
 import type { EngineState } from '../../core/TypingEngine';
 import { speedIn, unitLabel, useSettings } from '../../core/settingsStore';
 import { useAccount } from '../../hooks/useAccount';
+import { AppLink } from '../../app/AppLink';
+import { boardForRun } from '../../data/boards';
 import { adviseRun } from '../../lib/coach';
 import type { DrillFocus } from '../../lib/focus';
 import { gaitFor, gaits, nextGait } from '../../lib/gaits';
@@ -30,6 +32,7 @@ export function ResultScreen({ state, kind, modeLabel, summary, source, nextLabe
   const { settings } = useSettings();
   const won = useMemo(() => newRosettes(progress.sessions, progress.lessons, sessionId), [progress.sessions, progress.lessons, sessionId]);
   const isDaily = configuration.textType === 'daily ride', [shared, setShared] = useState('');
+  const board = boardForRun(kind, modeLabel);
   // The day comes from the run itself, since midnight may have passed.
   const ridden = isDaily && sessionId ? { id: sessionId, day: modeLabel.split(' · ')[1] ?? dailyRide().day, state } : null;
   const [exporting, setExporting] = useState(false), [error, setError] = useState('');
@@ -86,6 +89,7 @@ export function ResultScreen({ state, kind, modeLabel, summary, source, nextLabe
     </div>
 
     {isDaily && <div className="new-rosettes daily-share"><div><p><strong>Daily ride {dailyRide().number} done.</strong><small>Send your result to a friend. The text is the same for them today.</small></p></div><button type="button" className="secondary-button" onClick={() => void share()}><Share2 size={18}/> Copy my result</button><span role="status" className="quiet">{shared}</span></div>}
+    {board && <p><AppLink className="text-button" to={`leaderboards#${board.id}/week`}>See the leaderboard for the {board.title}</AppLink></p>}
     {ridden && <RideBoard day={ridden.day} run={ridden}/>}
     {won.length > 0 && <div className="new-rosettes" role="status">{won.slice(0, 4).map(row => <div key={row.id}><RosettePicture won/><p><strong>{row.title}</strong><small>{row.how}</small></p></div>)}</div>}
 

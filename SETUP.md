@@ -47,7 +47,8 @@ Passwords are managed and hashed by Supabase Auth, not stored in your app's prof
 
 - **Visitors:** in the Vercel project, open **Analytics** and enable **Web Analytics**, then deploy once more. Visits show per page, so `/games/ride` counts the people who opened Wild Ride.
 - **Faults:** run `supabase/error-reports.sql` in the Supabase SQL editor. The last line of that file is the query that lists the reports. Without the table the app works as usual and sends nothing useful.
-- **Leaderboards:** run `supabase/leaderboards.sql` in the SQL editor. Until then the site simply shows no leaderboard. Its last lines show how to hide someone with a rude name. The script knows the text of each day until the end of 2029. After changing `src/data/passages.ts` or `src/lib/daily.ts`, run `npm test -- --write-rides` and run the script again.
+- **Leaderboards:** run `supabase/leaderboards.sql` in the SQL editor. Until then the site says that the leaderboards are not open. Run it again after every change to it; it is safe to rerun. Its last lines show how to hide someone with a rude name. The script knows the text of each day until the end of 2029. After changing `src/data/passages.ts` or `src/lib/daily.ts`, run `npm test -- --write-rides` and run the script again.
+- **Boards:** after changing a level or its name in a game, or `src/data/boards.ts`, run `npm test -- --write-boards` and run the script again.
 - **Google:** add `typinghorse.com` at https://search.google.com/search-console, confirm it with the DNS record it gives you, and submit `https://www.typinghorse.com/sitemap.xml`.
 
 Vercel's free Hobby plan is for personal, non-commercial use. Its terms and usage limits can change.
